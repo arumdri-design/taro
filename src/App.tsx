@@ -558,8 +558,8 @@ export default function App() {
 
       {/* 모바일 앱 프레임 컨테이너 */}
       <div className="relative z-10 w-full max-w-[430px] mx-auto flex-1 flex flex-col">
-        {/* 헤더 */}
-        <header className="flex items-center justify-between px-4 pt-3 pb-1 shrink-0">
+        {/* 상단 고정 헤더: 제목 및 소리 온오프 */}
+        <header className="sticky top-0 z-30 flex items-center justify-between px-4 py-3 bg-night-950/75 backdrop-blur-md border-b border-gold-500/15 shrink-0">
           <div className="flex items-center gap-2 cursor-pointer" onClick={goHome}>
             <Moon className="w-5 h-5 text-gold-400 shrink-0" />
             <span className="font-serif font-bold text-gold-200 text-sm sm:text-base">
@@ -576,7 +576,7 @@ export default function App() {
                   // 무시
                 }
               }}
-              className="p-2 rounded-full border border-gold-500/30 text-gold-400 hover:bg-gold-500/10 transition-colors"
+              className="p-2 rounded-full border border-gold-500/30 bg-night-900/80 text-gold-400 hover:bg-gold-500/10 transition-colors"
               aria-label={bgm.playing ? '배경음악 끄기' : '배경음악 켜기'}
             >
               {bgm.playing ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
