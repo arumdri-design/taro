@@ -941,8 +941,7 @@ export default function App() {
                     className="flex items-center justify-center w-full"
                   >
                     {row.map(({ item, idx }, colIdx) => {
-                      const pickedOrder = picked.indexOf(idx);
-                      const isPicked = pickedOrder !== -1;
+                      const isPicked = picked.includes(idx);
                       const isDisabled =
                         revealingIndex !== null || (!isPicked && picked.length >= MAX_PICKS);
 
@@ -967,9 +966,6 @@ export default function App() {
                             alt={`타로 카드 ${idx + 1}`}
                             className="w-full h-full object-cover"
                           />
-                          <span className="absolute bottom-0.5 right-0.5 rounded bg-night-950/85 px-1 py-0.2 text-[8px] font-mono text-gold-200 leading-tight">
-                            {isPicked ? `${pickedOrder + 1}` : idx + 1}
-                          </span>
                         </button>
                       );
                     })}
