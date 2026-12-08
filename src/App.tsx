@@ -8,6 +8,7 @@ import {
   VolumeX,
   User,
   Check,
+  Calendar as CalendarIcon,
 } from 'lucide-react';
 import Starfield from '@/components/Starfield';
 import TarotCardView from '@/components/TarotCardView';
@@ -15,10 +16,14 @@ import FanSpread from '@/components/FanSpread';
 import useAmbientBgm from '@/hooks/useAmbientBgm';
 import { tarotCards, type TarotCard } from '@/data/tarotCards';
 import { readers, type Reader } from '@/data/readers';
-import { getTarotReading, type DrawnCard } from '@/services/gemini';
+import {
+  getTarotReading,
+  getSajuReading,
+  type DrawnCard,
+} from '@/services/gemini';
 import type { SajuInput, SajuGender, SajuCalendar } from '@/data/sajuTypes';
 
-type Stage = 'question' | 'shuffle' | 'select' | 'loading' | 'result';
+type Stage = 'question' | 'shuffle' | 'select' | 'loading' | 'result' | 'saju-result';
 
 interface FortuneFullReading {
   inner_conflict: string;
@@ -140,30 +145,59 @@ export default function App() {
   const [revealingIndex, setRevealingIndex] = useState<number | null>(null);
   const [revealFlipped, setRevealFlipped] = useState(false);
 
-  // 1회 API 호출로 수신한 구조화 결과 + 상세풀이 전용 15초 광고 상태
+  // 타로 결과 + 상세풀이 15초 광고 상태
   const [fortuneResult, setFortuneResult] = useState<StructuredFortuneResult | null>(null);
   const [isAdPlaying, setIsAdPlaying] = useState(false);
   const [adSecondsLeft, setAdSecondsLeft] = useState(AD_DURATION_SEC);
   const [isFullReadingOpen, setIsFullReadingOpen] = useState(false);
 
+  // 결과 화면 -> 사주풀이 안내 확인 / 15초 광고 / 사주풀이 결과 상태
+  const [showSajuAdPrompt, setShowSajuAdPrompt] = useState(false);
+  const [isSajuAdPlaying, setIsSajuAdPlaying] = useState(false);
+  const [sajuAdSecondsLeft, setSajuAdSecondsLeft] = useState(AD_DURATION_SEC);
+  const [sajuAdFinished, setSajuAdFinished] = useState(false);
+  const [sajuResult, setSajuResult] = useState<StructuredFortuneResult | null>(null);
+  const [isSajuApiLoading, setIsSajuApiLoading] = useState(false);
+
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
   const [reader, setReader] = useState<Reader>(readers[0]);
   const bgm = useAmbientBgm();
-  const adTimerRef = useRef<number | null>(null);
+
+  const detailAdTimerRef = useRef<number | null>(null);
+  const sajuAdTimerRef = useRef<number | null>(null);
 
   const apiKey = 'server-managed';
 
-  const clearAdTimer = useCallback(() => {
-    if (adTimerRef.current !== null) {
-      window.clearInterval(adTimerRef.current);
-      adTimerRef.current = null;
+  const clearDetailAdTimer = useCallback(() => {
+    if (detailAdTimerRef.current !== null) {
+      window.clearInterval(detailAdTimerRef.current);
+      detailAdTimerRef.current = null;
+    }
+  }, []);
+
+  const clearSajuAdTimer = useCallback(() => {
+    if (sajuAdTimerRef.current !== null) {
+      window.clearInterval(sajuAdTimerRef.current);
+      sajuAdTimerRef.current = null;
     }
   }, []);
 
   useEffect(() => {
-    return () => clearAdTimer();
-  }, [clearAdTimer]);
+    return () => {
+      clearDetailAdTimer();
+      clearSajuAdTimer();
+    };
+  }, [clearDetailAdTimer, clearSajuAdTimer]);
+
+  // 광고 종료 + 사주 API 응답 완료 시 사주풀이 결과 화면으로 이동
+  useEffect(() => {
+    if (sajuAdFinished && sajuResult && !isSajuApiLoading) {
+      setIsSajuAdPlaying(false);
+      setShowSajuAdPrompt(false);
+      setStage('saju-result');
+    }
+  }, [sajuAdFinished, sajuResult, isSajuApiLoading]);
 
   const buildSajuPayload = useCallback((): SajuInput | undefined => {
     const y = parseInt(sajuYear, 10);
@@ -222,8 +256,22 @@ export default function App() {
       .join('\n\n');
   }, [fortuneResult]);
 
+  const sajuFullReadingText = useMemo(() => {
+    if (!sajuResult) return '';
+    const { inner_conflict, flow_and_warning, action_advice } = sajuResult.full_reading;
+    return [
+      sajuResult.hook_text ? `[사주 핵심 통찰]\n${sajuResult.hook_text}` : '',
+      inner_conflict ? `[타고난 기질 및 시기 충돌]\n${inner_conflict}` : '',
+      flow_and_warning ? `[운의 흐름 및 현실적 경고]\n${flow_and_warning}` : '',
+      action_advice ? `[당장 취할 현실적 대처]\n${action_advice}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+  }, [sajuResult]);
+
   const goHome = useCallback(() => {
-    clearAdTimer();
+    clearDetailAdTimer();
+    clearSajuAdTimer();
     setStage('question');
     setQuestion('');
     setDeck([]);
@@ -234,8 +282,14 @@ export default function App() {
     setIsAdPlaying(false);
     setAdSecondsLeft(AD_DURATION_SEC);
     setIsFullReadingOpen(false);
+    setShowSajuAdPrompt(false);
+    setIsSajuAdPlaying(false);
+    setSajuAdSecondsLeft(AD_DURATION_SEC);
+    setSajuAdFinished(false);
+    setSajuResult(null);
+    setIsSajuApiLoading(false);
     setError('');
-  }, [clearAdTimer]);
+  }, [clearDetailAdTimer, clearSajuAdTimer]);
 
   const beginShuffle = useCallback(() => {
     if (!question.trim()) return;
@@ -252,7 +306,8 @@ export default function App() {
     } catch {
       // 무시
     }
-    clearAdTimer();
+    clearDetailAdTimer();
+    clearSajuAdTimer();
     setStage('shuffle');
     setDeck(pickRandomCards(TOTAL_SHOWN));
     setPicked([]);
@@ -262,11 +317,16 @@ export default function App() {
     setIsAdPlaying(false);
     setAdSecondsLeft(AD_DURATION_SEC);
     setIsFullReadingOpen(false);
+    setShowSajuAdPrompt(false);
+    setIsSajuAdPlaying(false);
+    setSajuAdSecondsLeft(AD_DURATION_SEC);
+    setSajuAdFinished(false);
+    setSajuResult(null);
+    setIsSajuApiLoading(false);
     setError('');
     setTimeout(() => setStage('select'), 1600);
-  }, [question, sajuYear, sajuMonth, sajuDay, bgm, clearAdTimer]);
+  }, [question, sajuYear, sajuMonth, sajuDay, bgm, clearDetailAdTimer, clearSajuAdTimer]);
 
-  // 카드 선택 및 뒤집기에는 광고 없음
   const pickCard = (index: number) => {
     if (
       stage !== 'select' ||
@@ -297,15 +357,18 @@ export default function App() {
     }
   };
 
-  // 카드 3장 선택 완료 후 단 1회 API 호출로 hook_text + full_reading 수신
   const showReading = async () => {
     if (picked.length < MAX_PICKS || revealingIndex !== null) return;
-    clearAdTimer();
+    clearDetailAdTimer();
+    clearSajuAdTimer();
     setStage('loading');
     setError('');
     setIsAdPlaying(false);
     setAdSecondsLeft(AD_DURATION_SEC);
     setIsFullReadingOpen(false);
+    setShowSajuAdPrompt(false);
+    setIsSajuAdPlaying(false);
+    setSajuAdFinished(false);
 
     try {
       const drawn = revealedCards.map(({ card, reversed }) => ({ card, reversed }));
@@ -332,18 +395,17 @@ export default function App() {
     }
   };
 
-  // 상세풀이 전용 15초 광고 재생 후 full_reading 열기
   const handleOpenFullReadingWithAd = () => {
     if (!fortuneResult || isAdPlaying || isFullReadingOpen) return;
 
-    clearAdTimer();
+    clearDetailAdTimer();
     setIsAdPlaying(true);
     setAdSecondsLeft(AD_DURATION_SEC);
 
-    adTimerRef.current = window.setInterval(() => {
+    detailAdTimerRef.current = window.setInterval(() => {
       setAdSecondsLeft((prev) => {
         if (prev <= 1) {
-          clearAdTimer();
+          clearDetailAdTimer();
           setIsAdPlaying(false);
           setIsFullReadingOpen(true);
           return 0;
@@ -353,14 +415,81 @@ export default function App() {
     }, 1000);
   };
 
-  const copyResult = async () => {
-    const shareBody = isFullReadingOpen
-      ? `${fortuneResult?.hook_text ?? ''}\n\n${fullReadingText}`.trim()
-      : (fortuneResult?.hook_text ?? '');
+  // 결과 화면에서 '사주풀이' 버튼 클릭 시 15초 광고 안내 및 진행하기 버튼 노출
+  const handleClickSajuButton = () => {
+    if (isSajuAdPlaying) return;
+    setError('');
+    setShowSajuAdPrompt((prev) => !prev);
+  };
 
-    const payload = `[밤하늘 타로 상담 - ${reader.name} 점술가]\n고민: ${question}\n카드: ${revealedCards
-      .map((c) => `${c.position} - ${c.card.nameKo}(${c.reversed ? '역방향' : '정방향'})`)
-      .join(', ')}\n\n${shareBody}`;
+  // 안내창에서 '진행하기' 클릭 시 사주 풀이 API 호출 + 15초 광고 재생
+  const handleProceedSajuWithAd = async () => {
+    const saju = buildSajuPayload();
+    if (!saju) {
+      setError('사주 풀이를 위해 생년월일(연·월·일)을 입력해 주세요.');
+      return;
+    }
+
+    setError('');
+    clearSajuAdTimer();
+    setSajuAdFinished(false);
+    setIsSajuAdPlaying(true);
+    setSajuAdSecondsLeft(AD_DURATION_SEC);
+
+    sajuAdTimerRef.current = window.setInterval(() => {
+      setSajuAdSecondsLeft((prev) => {
+        if (prev <= 1) {
+          clearSajuAdTimer();
+          setSajuAdFinished(true);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    // 이미 같은 사주로 받아둔 정밀 사주 풀이가 있으면 재호출 생략
+    if (sajuResult) {
+      return;
+    }
+
+    setIsSajuApiLoading(true);
+    try {
+      const responseData = await (getSajuReading as unknown as (
+        input: SajuInput & { question?: string },
+        r: Reader,
+        key: string
+      ) => Promise<unknown>)(
+        {
+          ...saju,
+          question: question.trim(),
+        },
+        reader,
+        apiKey
+      );
+      setSajuResult(parseFortunePayload(responseData));
+    } catch (err) {
+      clearSajuAdTimer();
+      setIsSajuAdPlaying(false);
+      setSajuAdFinished(false);
+      setError(err instanceof Error ? err.message : '사주 풀이 중 오류가 발생했어요.');
+    } finally {
+      setIsSajuApiLoading(false);
+    }
+  };
+
+  const copyResult = async () => {
+    const isSajuStage = stage === 'saju-result';
+    const shareBody = isSajuStage
+      ? sajuFullReadingText
+      : isFullReadingOpen
+        ? `${fortuneResult?.hook_text ?? ''}\n\n${fullReadingText}`.trim()
+        : (fortuneResult?.hook_text ?? '');
+
+    const payload = isSajuStage
+      ? `[밤하늘 사주 풀이 - ${reader.name} 상담가]\n성함: ${sajuName || '내담자'}\n생년월일: ${sajuYear}-${sajuMonth}-${sajuDay} (${sajuCalendar === 'lunar' ? '음력' : '양력'})\n\n${shareBody}`
+      : `[밤하늘 타로 상담 - ${reader.name} 점술가]\n고민: ${question}\n카드: ${revealedCards
+          .map((c) => `${c.position} - ${c.card.nameKo}(${c.reversed ? '역방향' : '정방향'})`)
+          .join(', ')}\n\n${shareBody}`;
 
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -657,7 +786,7 @@ export default function App() {
           </section>
         )}
 
-        {/* 2단계: 카드 선택 (광고 없음) */}
+        {/* 2단계: 카드 선택 */}
         {stage === 'select' && (
           <section className="flex flex-col gap-3 w-full pt-2 animate-fade-in-up">
             <div className="shrink-0">
@@ -747,7 +876,7 @@ export default function App() {
           </section>
         )}
 
-        {/* 카드 개별 선택 시 자동 뒤집힘 및 터치 유도 창 (광고 없음) */}
+        {/* 카드 개별 선택 시 자동 뒤집힘 및 터치 유도 창 */}
         {revealingIndex !== null && revealingItem && (
           <div
             onClick={handlePopupClick}
@@ -818,7 +947,7 @@ export default function App() {
           </section>
         )}
 
-        {/* 결과 화면: 카드·핵심 통찰은 무료 즉시 노출, 상세풀이만 15초 광고 후 공개 */}
+        {/* 결과 화면 */}
         {stage === 'result' && (
           <section className="mt-6 animate-fade-in-up space-y-4">
             <div className="text-center mb-4">
@@ -907,29 +1036,169 @@ export default function App() {
               )
             )}
 
-            <div className="grid grid-cols-2 gap-2.5 pt-1">
+            {/* 사주풀이 15초 광고 안내 및 진행하기 영역 */}
+            {showSajuAdPrompt && (
+              <div className="rounded-2xl gold-border bg-night-900/90 backdrop-blur-sm p-4 text-center space-y-3">
+                <p className="text-xs sm:text-sm text-gold-100 font-serif leading-relaxed">
+                  사주 풀이를 진행하는 동안 15초 광고가 노출됩니다 사주 풀이를 확인하시겠습니까?
+                </p>
+
+                {!isSajuAdPlaying ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowSajuAdPrompt(false)}
+                      className="rounded-xl py-2.5 text-xs font-bold border border-gold-500/35 bg-night-800 text-mystic-300 hover:bg-night-700 transition-all"
+                    >
+                      취소
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleProceedSajuWithAd}
+                      className="rounded-xl py-2.5 text-xs font-bold bg-gradient-to-r from-gold-500 to-gold-400 text-night-950 shadow-lg hover:brightness-110 transition-all"
+                    >
+                      진행하기
+                    </button>
+                  </div>
+                ) : (
+                  <div className="w-full rounded-xl border border-gold-400/50 bg-night-800 py-3 text-xs font-bold text-gold-300">
+                    {sajuAdSecondsLeft > 0
+                      ? `사주 풀이 진행 중... 15초 광고 노출 (${sajuAdSecondsLeft}초)`
+                      : '사주 풀이 결과를 마무리하는 중입니다...'}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {error && (
+              <div className="flex items-start gap-2 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            {/* 결과복사 - 사주풀이 - 새로운 질문하기 */}
+            <div className="grid grid-cols-3 gap-2 pt-1">
               <button
                 type="button"
                 onClick={copyResult}
-                className="flex items-center justify-center gap-1.5 rounded-xl py-3 text-xs sm:text-sm font-bold border border-gold-500/40 bg-night-800 text-gold-300 hover:bg-gold-500/10 transition-all"
+                className="flex items-center justify-center gap-1 rounded-xl py-3 text-xs font-bold border border-gold-500/40 bg-night-800 text-gold-300 hover:bg-gold-500/10 transition-all"
               >
                 {copied ? (
                   <>
-                    <Check className="w-4 h-4" />
-                    복사 완료
+                    <Check className="w-3.5 h-3.5 shrink-0" />
+                    복사완료
                   </>
                 ) : (
                   <>
-                    <Copy className="w-4 h-4" />
-                    결과 복사
+                    <Copy className="w-3.5 h-3.5 shrink-0" />
+                    결과복사
                   </>
                 )}
               </button>
 
               <button
                 type="button"
+                onClick={handleClickSajuButton}
+                className="flex items-center justify-center gap-1 rounded-xl py-3 text-xs font-bold border border-gold-400/60 bg-gold-500/15 text-gold-200 hover:bg-gold-500/25 transition-all"
+              >
+                <CalendarIcon className="w-3.5 h-3.5 shrink-0" />
+                사주풀이
+              </button>
+
+              <button
+                type="button"
                 onClick={goHome}
-                className="rounded-xl py-3 text-xs sm:text-sm font-bold bg-gradient-to-r from-gold-500 to-gold-400 text-night-950 shadow-lg hover:brightness-110 transition-all"
+                className="flex items-center justify-center rounded-xl py-3 text-xs font-bold bg-gradient-to-r from-gold-500 to-gold-400 text-night-950 shadow-lg hover:brightness-110 transition-all"
+              >
+                새로운 질문하기
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* 15초 광고 후 이동하는 사주풀이 결과 화면 */}
+        {stage === 'saju-result' && sajuResult && (
+          <section className="mt-6 animate-fade-in-up space-y-4">
+            <div className="text-center mb-4">
+              <h2 className="font-serif text-xl sm:text-2xl font-bold gold-text">
+                {reader.name}가 풀이한 사주 명식
+              </h2>
+              <p className="mt-1.5 text-xs text-mystic-300/75">
+                {sajuName || '내담자'} · {sajuYear}년 {sajuMonth}월 {sajuDay}일 (
+                {sajuCalendar === 'lunar' ? '음력' : '양력'})
+              </p>
+            </div>
+
+            {sajuResult.hook_text && (
+              <article className="rounded-2xl gold-border bg-night-900/85 backdrop-blur-sm p-4 sm:p-5">
+                <p className="text-[11px] font-serif text-gold-400 mb-1.5">사주 핵심 통찰</p>
+                <p className="text-sm sm:text-base text-gold-100 font-serif font-bold leading-relaxed">
+                  {sajuResult.hook_text}
+                </p>
+              </article>
+            )}
+
+            <article className="rounded-2xl gold-border bg-night-900/70 backdrop-blur-sm p-5 sm:p-6 space-y-5">
+              <div>
+                <h3 className="text-xs font-serif font-bold text-gold-300 mb-1.5">
+                  타고난 기질과 시기 충돌
+                </h3>
+                <p className="text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
+                  {sajuResult.full_reading.inner_conflict}
+                </p>
+              </div>
+
+              <div>
+                <h3 className="text-xs font-serif font-bold text-gold-300 mb-1.5">
+                  운의 흐름과 현실적 경고
+                </h3>
+                <p className="text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
+                  {sajuResult.full_reading.flow_and_warning}
+                </p>
+              </div>
+
+              <div>
+                <h3 className="text-xs font-serif font-bold text-gold-300 mb-1.5">
+                  지금 당장 취할 현실적 대처
+                </h3>
+                <p className="text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
+                  {sajuResult.full_reading.action_advice}
+                </p>
+              </div>
+            </article>
+
+            <div className="grid grid-cols-3 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={copyResult}
+                className="flex items-center justify-center gap-1 rounded-xl py-3 text-xs font-bold border border-gold-500/40 bg-night-800 text-gold-300 hover:bg-gold-500/10 transition-all"
+              >
+                {copied ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 shrink-0" />
+                    복사완료
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5 shrink-0" />
+                    결과복사
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setStage('result')}
+                className="flex items-center justify-center rounded-xl py-3 text-xs font-bold border border-gold-400/60 bg-gold-500/15 text-gold-200 hover:bg-gold-500/25 transition-all"
+              >
+                타로결과 보기
+              </button>
+
+              <button
+                type="button"
+                onClick={goHome}
+                className="flex items-center justify-center rounded-xl py-3 text-xs font-bold bg-gradient-to-r from-gold-500 to-gold-400 text-night-950 shadow-lg hover:brightness-110 transition-all"
               >
                 새로운 질문하기
               </button>
