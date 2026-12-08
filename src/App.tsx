@@ -686,8 +686,9 @@ export default function App() {
               {/* 사주 입력폼: 기존 고민 입력란 위쪽에 배치 */}
               <div className="rounded-xl bg-night-800/80 border border-gold-500/25 p-3 space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-gold-400 font-serif">사주 정보 (해석 기준)</span>
-                  <span className="text-[10px] text-mystic-300/60">기질·흐름 대조</span>
+                  <span className="text-xs text-gold-400 font-serif">
+                    사주 정보 (정확한 타로 상담을 위해 필요한 정보입니다)
+                  </span>
                 </div>
 
                 <div>
