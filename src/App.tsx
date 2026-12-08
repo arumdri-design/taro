@@ -597,8 +597,8 @@ export default function App() {
         <main className={`w-full px-4 flex-1 min-h-0 ${isQuestionStage ? 'pb-2 overflow-hidden' : 'pb-6'}`}>
           {/* 1단계: 점술가 선택 + 사주 입력폼(질문 입력란 위) + 고민 입력 */}
           {stage === 'question' && (
-            <section className="mt-1.5 animate-fade-in-up space-y-2">
-              <div className="relative w-full aspect-[1024/520] overflow-hidden rounded-2xl border border-gold-500/35 shadow-xl shadow-black/40">
+            <section className="mt-1 animate-fade-in-up space-y-2">
+              <div className="relative w-full aspect-[1024/490] overflow-hidden rounded-2xl border border-gold-500/35 shadow-xl shadow-black/40">
                 <img
                   src={reader.image}
                   alt={`${reader.name} 점술가`}
@@ -644,10 +644,10 @@ export default function App() {
               </div>
 
               <div className="rounded-2xl gold-border bg-night-900/70 backdrop-blur-sm p-2 space-y-2">
-                {/* 사주 입력폼: 기존 고민 입력란 위쪽에 배치 */}
-                <div className="rounded-xl bg-night-800/80 border border-gold-500/25 p-2 space-y-1.5">
+                {/* 사주 입력폼 (~1.1배 여유 크기): 기존 고민 입력란 위쪽에 배치 */}
+                <div className="rounded-xl bg-night-800/80 border border-gold-500/25 p-2.5 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] text-gold-400 font-serif">
+                    <span className="text-[11.5px] text-gold-400 font-serif">
                       사주 정보 (정확한 타로 상담을 위해 필요한 정보입니다)
                     </span>
                   </div>
@@ -660,7 +660,7 @@ export default function App() {
                         value={sajuName}
                         onChange={(e) => setSajuName(e.target.value)}
                         placeholder="성함 또는 닉네임 (선택)"
-                        className="w-full rounded-lg bg-night-900 border border-gold-500/20 pl-8 pr-2.5 py-1 text-xs text-gold-100 placeholder:text-mystic-300/40 focus:outline-none focus:border-gold-400"
+                        className="w-full rounded-lg bg-night-900 border border-gold-500/20 pl-8 pr-2.5 py-1.5 text-xs text-gold-100 placeholder:text-mystic-300/40 focus:outline-none focus:border-gold-400"
                       />
                     </div>
                   </div>
@@ -670,7 +670,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setSajuGender('male')}
-                        className={`py-0.5 text-[11px] font-serif rounded-md transition-colors ${
+                        className={`py-1 text-[11px] font-serif rounded-md transition-colors ${
                           sajuGender === 'male'
                             ? 'bg-gold-500 text-night-950 font-bold'
                             : 'text-mystic-300'
@@ -681,7 +681,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setSajuGender('female')}
-                        className={`py-0.5 text-[11px] font-serif rounded-md transition-colors ${
+                        className={`py-1 text-[11px] font-serif rounded-md transition-colors ${
                           sajuGender === 'female'
                             ? 'bg-gold-500 text-night-950 font-bold'
                             : 'text-mystic-300'
@@ -695,7 +695,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setSajuCalendar('solar')}
-                        className={`py-0.5 text-[11px] font-serif rounded-md transition-colors ${
+                        className={`py-1 text-[11px] font-serif rounded-md transition-colors ${
                           sajuCalendar === 'solar'
                             ? 'bg-gold-500 text-night-950 font-bold'
                             : 'text-mystic-300'
@@ -706,7 +706,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setSajuCalendar('lunar')}
-                        className={`py-0.5 text-[11px] font-serif rounded-md transition-colors ${
+                        className={`py-1 text-[11px] font-serif rounded-md transition-colors ${
                           sajuCalendar === 'lunar'
                             ? 'bg-gold-500 text-night-950 font-bold'
                             : 'text-mystic-300'
@@ -723,28 +723,28 @@ export default function App() {
                       value={sajuYear}
                       onChange={(e) => setSajuYear(e.target.value)}
                       placeholder="년도 (예: 1995)"
-                      className="rounded-lg bg-night-900 border border-gold-500/20 px-2 py-1 text-xs text-gold-100 text-center focus:outline-none focus:border-gold-400"
+                      className="rounded-lg bg-night-900 border border-gold-500/20 px-2 py-1.5 text-xs text-gold-100 text-center focus:outline-none focus:border-gold-400"
                     />
                     <input
                       type="number"
                       value={sajuMonth}
                       onChange={(e) => setSajuMonth(e.target.value)}
                       placeholder="월"
-                      className="rounded-lg bg-night-900 border border-gold-500/20 px-2 py-1 text-xs text-gold-100 text-center focus:outline-none focus:border-gold-400"
+                      className="rounded-lg bg-night-900 border border-gold-500/20 px-2 py-1.5 text-xs text-gold-100 text-center focus:outline-none focus:border-gold-400"
                     />
                     <input
                       type="number"
                       value={sajuDay}
                       onChange={(e) => setSajuDay(e.target.value)}
                       placeholder="일"
-                      className="rounded-lg bg-night-900 border border-gold-500/20 px-2 py-1 text-xs text-gold-100 text-center focus:outline-none focus:border-gold-400"
+                      className="rounded-lg bg-night-900 border border-gold-500/20 px-2 py-1.5 text-xs text-gold-100 text-center focus:outline-none focus:border-gold-400"
                     />
                   </div>
 
                   <select
                     value={sajuHour}
                     onChange={(e) => setSajuHour(e.target.value)}
-                    className="w-full rounded-lg bg-night-900 border border-gold-500/20 px-2.5 py-1 text-xs text-gold-100 focus:outline-none focus:border-gold-400"
+                    className="w-full rounded-lg bg-night-900 border border-gold-500/20 px-2.5 py-1.5 text-xs text-gold-100 focus:outline-none focus:border-gold-400"
                   >
                     <option value="모름">태어난 시간: 시간 모름 (또는 무관)</option>
                     <option value="0">자시 (23:30 ~ 01:29)</option>
@@ -762,7 +762,7 @@ export default function App() {
                   </select>
                 </div>
 
-                {/* 기존 타로 고민 입력란 (세로 1.5배 비율: rows=3) */}
+                {/* 기존 타로 고민 입력란 */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="block text-xs text-gold-400 font-serif">
