@@ -42,6 +42,14 @@ const TOTAL_SHOWN = Math.min(78, tarotCards.length);
 const CARDS_PER_ROW = 8;
 const AD_DURATION_SEC = 15;
 
+function formatReaderGreeting(selectedReader: Reader): string {
+  const raw = selectedReader.greeting ?? '';
+  if (selectedReader.id === 'kai' || selectedReader.name === '카이') {
+    return raw.replace('답을 알고 있습니다.', '답을 알고 있습니다.\n');
+  }
+  return raw;
+}
+
 function pickRandomCards(count: number): DrawnCard[] {
   const pool = [...tarotCards];
   const picked: DrawnCard[] = [];
@@ -592,6 +600,9 @@ export default function App() {
     </div>
   );
 
+  const lunaReader = readers[0];
+  const kaiReader = readers[1] ?? readers[0];
+
   return (
     <div className="starfield-bg min-h-screen min-h-dvh text-mystic-300 font-sans relative overflow-x-hidden flex flex-col">
       <Starfield />
@@ -632,29 +643,42 @@ export default function App() {
                 alt={`${reader.name} 점술가`}
                 className="absolute inset-0 w-full h-full object-cover object-center transition-all duration-300"
               />
-              <div className="absolute inset-0 bg-gradient-to-b from-transparent via-night-950/20 to-night-950/80" />
+              <div className="absolute inset-0 bg-gradient-to-b from-night-950/35 via-night-950/15 to-night-950/85" />
 
-              <div className="relative z-10 flex flex-col justify-end h-full p-4 text-center">
-                <p className="mb-3 text-xs sm:text-sm text-white leading-relaxed max-w-xs mx-auto drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]">
-                  &ldquo;{reader.greeting}&rdquo;
+              {/* 점술가 선택 버튼: 상단 왼쪽(루나) / 상단 오른쪽(카이) */}
+              {lunaReader && (
+                <button
+                  type="button"
+                  onClick={() => setReader(lunaReader)}
+                  className={`absolute top-3 left-3 z-10 rounded-full px-4 py-1.5 text-xs font-serif font-bold transition-all border backdrop-blur-sm ${
+                    reader.id === lunaReader.id
+                      ? 'border-gold-400 bg-gold-500/30 text-white shadow-sm shadow-gold-500/20'
+                      : 'border-white/35 bg-night-950/55 text-white/85 hover:border-gold-400/70 hover:text-white'
+                  }`}
+                >
+                  {lunaReader.name}
+                </button>
+              )}
+
+              {kaiReader && (
+                <button
+                  type="button"
+                  onClick={() => setReader(kaiReader)}
+                  className={`absolute top-3 right-3 z-10 rounded-full px-4 py-1.5 text-xs font-serif font-bold transition-all border backdrop-blur-sm ${
+                    reader.id === kaiReader.id
+                      ? 'border-gold-400 bg-gold-500/30 text-white shadow-sm shadow-gold-500/20'
+                      : 'border-white/35 bg-night-950/55 text-white/85 hover:border-gold-400/70 hover:text-white'
+                  }`}
+                >
+                  {kaiReader.name}
+                </button>
+              )}
+
+              {/* 문구: 이미지 영역 하단 가운데 배치 */}
+              <div className="absolute bottom-3 inset-x-0 z-10 flex justify-center px-4 text-center pointer-events-none">
+                <p className="text-xs sm:text-sm text-white leading-relaxed max-w-sm mx-auto whitespace-pre-line drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]">
+                  &ldquo;{formatReaderGreeting(reader)}&rdquo;
                 </p>
-
-                <div className="flex items-center justify-center gap-2 pb-1">
-                  {readers.map((r) => (
-                    <button
-                      key={r.id}
-                      type="button"
-                      onClick={() => setReader(r)}
-                      className={`rounded-full px-4 py-1.5 text-xs font-serif font-bold transition-all border backdrop-blur-sm ${
-                        reader.id === r.id
-                          ? 'border-gold-400 bg-gold-500/30 text-white shadow-sm shadow-gold-500/20'
-                          : 'border-white/35 bg-night-950/55 text-white/85 hover:border-gold-400/70 hover:text-white'
-                      }`}
-                    >
-                      {r.name}
-                    </button>
-                  ))}
-                </div>
               </div>
             </div>
 
