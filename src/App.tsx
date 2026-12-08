@@ -1200,9 +1200,9 @@ export default function App() {
                 className="w-full max-w-sm rounded-2xl gold-border bg-night-900 p-5 text-center shadow-2xl space-y-4 animate-scale-up"
                 onClick={(e) => e.stopPropagation()}
               >
-                <p className="text-xs font-serif text-gold-400 tracking-wider">근본 사주 풀이</p>
-                <p className="text-sm text-gold-100 font-serif leading-relaxed">
-                  사주 풀이를 진행하는 동안 광고가 노출됩니다 사주 풀이를 확인하시겠습니까?
+                <p className="text-xs font-serif text-gold-400 tracking-wider">사주 풀이</p>
+                <p className="text-sm text-gold-100 font-serif leading-relaxed whitespace-pre-line">
+                  {'사주 풀이를 진행하는 동안\n광고가 노출됩니다\n사주 풀이를 확인하시겠습니까?'}
                 </p>
 
                 {!sajuAd.isAdPlaying ? (
