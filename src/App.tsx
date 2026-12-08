@@ -13,6 +13,7 @@ import {
 import Starfield from '@/components/Starfield';
 import TarotCardView from '@/components/TarotCardView';
 import useAmbientBgm from '@/hooks/useAmbientBgm';
+import { useRewardedAdGate } from '@/hooks/useRewardedAdGate';
 import { tarotCards, type TarotCard } from '@/data/tarotCards';
 import { readers, type Reader } from '@/data/readers';
 import {
@@ -40,7 +41,6 @@ const SLOT_LABELS = ['첫 번째 카드', '두 번째 카드', '세 번째 카�
 const MAX_PICKS = 3;
 const TOTAL_SHOWN = Math.min(78, tarotCards.length);
 const CARDS_PER_ROW = 8;
-const AD_DURATION_SEC = 15;
 
 function formatReaderGreeting(selectedReader: Reader): string {
   const raw = selectedReader.greeting ?? '';
@@ -158,16 +158,12 @@ export default function App() {
   const [revealingIndex, setRevealingIndex] = useState<number | null>(null);
   const [revealFlipped, setRevealFlipped] = useState(false);
 
-  // 타로 결과 + 상세풀이 15초 광고 상태
+  // 타로 결과 + 상세풀이 상태
   const [fortuneResult, setFortuneResult] = useState<StructuredFortuneResult | null>(null);
-  const [isAdPlaying, setIsAdPlaying] = useState(false);
-  const [adSecondsLeft, setAdSecondsLeft] = useState(AD_DURATION_SEC);
   const [isFullReadingOpen, setIsFullReadingOpen] = useState(false);
 
-  // 결과 화면 -> 사주풀이 팝업 / 15초 광고 / 사주풀이 결과 상태
+  // 결과 화면 -> 사주풀이 팝업 / 광고 / 사주풀이 결과 상태
   const [showSajuAdPrompt, setShowSajuAdPrompt] = useState(false);
-  const [isSajuAdPlaying, setIsSajuAdPlaying] = useState(false);
-  const [sajuAdSecondsLeft, setSajuAdSecondsLeft] = useState(AD_DURATION_SEC);
   const [sajuAdFinished, setSajuAdFinished] = useState(false);
   const [sajuResult, setSajuResult] = useState<StructuredFortuneResult | null>(null);
   const [isSajuApiLoading, setIsSajuApiLoading] = useState(false);
@@ -177,37 +173,16 @@ export default function App() {
   const [reader, setReader] = useState<Reader>(readers[0]);
   const bgm = useAmbientBgm();
 
-  const detailAdTimerRef = useRef<number | null>(null);
-  const sajuAdTimerRef = useRef<number | null>(null);
+  const detailAd = useRewardedAdGate({ simulatedDurationMs: 3000 });
+  const sajuAd = useRewardedAdGate({ simulatedDurationMs: 3000 });
   const autoSubmittedPickRef = useRef(false);
 
   const apiKey = 'server-managed';
 
-  const clearDetailAdTimer = useCallback(() => {
-    if (detailAdTimerRef.current !== null) {
-      window.clearInterval(detailAdTimerRef.current);
-      detailAdTimerRef.current = null;
-    }
-  }, []);
-
-  const clearSajuAdTimer = useCallback(() => {
-    if (sajuAdTimerRef.current !== null) {
-      window.clearInterval(sajuAdTimerRef.current);
-      sajuAdTimerRef.current = null;
-    }
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      clearDetailAdTimer();
-      clearSajuAdTimer();
-    };
-  }, [clearDetailAdTimer, clearSajuAdTimer]);
-
   useEffect(() => {
     if (sajuAdFinished && sajuResult && !isSajuApiLoading) {
-      setIsSajuAdPlaying(false);
       setShowSajuAdPrompt(false);
+      setSajuAdFinished(false);
       setStage('saju-result');
     }
   }, [sajuAdFinished, sajuResult, isSajuApiLoading]);
@@ -298,8 +273,8 @@ export default function App() {
   }, [sajuResult]);
 
   const goHome = useCallback(() => {
-    clearDetailAdTimer();
-    clearSajuAdTimer();
+    detailAd.cancelAd();
+    sajuAd.cancelAd();
     autoSubmittedPickRef.current = false;
     setStage('question');
     setQuestion('');
@@ -308,17 +283,13 @@ export default function App() {
     setRevealingIndex(null);
     setRevealFlipped(false);
     setFortuneResult(null);
-    setIsAdPlaying(false);
-    setAdSecondsLeft(AD_DURATION_SEC);
     setIsFullReadingOpen(false);
     setShowSajuAdPrompt(false);
-    setIsSajuAdPlaying(false);
-    setSajuAdSecondsLeft(AD_DURATION_SEC);
     setSajuAdFinished(false);
     setSajuResult(null);
     setIsSajuApiLoading(false);
     setError('');
-  }, [clearDetailAdTimer, clearSajuAdTimer]);
+  }, [detailAd, sajuAd]);
 
   const beginShuffle = useCallback(() => {
     if (!question.trim()) return;
@@ -335,8 +306,8 @@ export default function App() {
     } catch {
       // 무시
     }
-    clearDetailAdTimer();
-    clearSajuAdTimer();
+    detailAd.cancelAd();
+    sajuAd.cancelAd();
     autoSubmittedPickRef.current = false;
     setStage('shuffle');
     setDeck(pickRandomCards(TOTAL_SHOWN));
@@ -344,18 +315,14 @@ export default function App() {
     setRevealingIndex(null);
     setRevealFlipped(false);
     setFortuneResult(null);
-    setIsAdPlaying(false);
-    setAdSecondsLeft(AD_DURATION_SEC);
     setIsFullReadingOpen(false);
     setShowSajuAdPrompt(false);
-    setIsSajuAdPlaying(false);
-    setSajuAdSecondsLeft(AD_DURATION_SEC);
     setSajuAdFinished(false);
     setSajuResult(null);
     setIsSajuApiLoading(false);
     setError('');
     setTimeout(() => setStage('select'), 1600);
-  }, [question, sajuYear, sajuMonth, sajuDay, bgm, clearDetailAdTimer, clearSajuAdTimer]);
+  }, [question, sajuYear, sajuMonth, sajuDay, bgm, detailAd, sajuAd]);
 
   const pickCard = (index: number) => {
     if (
@@ -390,15 +357,12 @@ export default function App() {
 
       if (drawn.length < MAX_PICKS) return;
 
-      clearDetailAdTimer();
-      clearSajuAdTimer();
+      detailAd.cancelAd();
+      sajuAd.cancelAd();
       setStage('loading');
       setError('');
-      setIsAdPlaying(false);
-      setAdSecondsLeft(AD_DURATION_SEC);
       setIsFullReadingOpen(false);
       setShowSajuAdPrompt(false);
-      setIsSajuAdPlaying(false);
       setSajuAdFinished(false);
 
       try {
@@ -428,8 +392,8 @@ export default function App() {
     [
       picked,
       deck,
-      clearDetailAdTimer,
-      clearSajuAdTimer,
+      detailAd,
+      sajuAd,
       buildSajuPayload,
       question,
       reader,
@@ -454,33 +418,23 @@ export default function App() {
   };
 
   const handleOpenFullReadingWithAd = () => {
-    if (!fortuneResult || isAdPlaying || isFullReadingOpen) return;
+    if (!fortuneResult || detailAd.isAdPlaying || isFullReadingOpen) return;
 
-    clearDetailAdTimer();
-    setIsAdPlaying(true);
-    setAdSecondsLeft(AD_DURATION_SEC);
-
-    detailAdTimerRef.current = window.setInterval(() => {
-      setAdSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearDetailAdTimer();
-          setIsAdPlaying(false);
-          setIsFullReadingOpen(true);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    detailAd.startAd({
+      onRewarded: () => {
+        setIsFullReadingOpen(true);
+      },
+    });
   };
 
   const handleClickSajuButton = () => {
-    if (isSajuAdPlaying) return;
+    if (sajuAd.isAdPlaying) return;
     setError('');
     setShowSajuAdPrompt(true);
   };
 
   const handleCloseSajuPopup = () => {
-    if (isSajuAdPlaying) return;
+    if (sajuAd.isAdPlaying) return;
     setShowSajuAdPrompt(false);
   };
 
@@ -492,21 +446,13 @@ export default function App() {
     }
 
     setError('');
-    clearSajuAdTimer();
     setSajuAdFinished(false);
-    setIsSajuAdPlaying(true);
-    setSajuAdSecondsLeft(AD_DURATION_SEC);
 
-    sajuAdTimerRef.current = window.setInterval(() => {
-      setSajuAdSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearSajuAdTimer();
-          setSajuAdFinished(true);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    sajuAd.startAd({
+      onRewarded: () => {
+        setSajuAdFinished(true);
+      },
+    });
 
     if (sajuResult) {
       return;
@@ -546,8 +492,7 @@ export default function App() {
         },
       });
     } catch (err) {
-      clearSajuAdTimer();
-      setIsSajuAdPlaying(false);
+      sajuAd.cancelAd();
       setSajuAdFinished(false);
       setError(err instanceof Error ? err.message : '사주 풀이 중 오류가 발생했어요.');
     } finally {
@@ -1127,13 +1072,13 @@ export default function App() {
               </article>
             )}
 
-            {/* 상세풀이 전용 15초 광고 */}
+            {/* 상세풀이 광고 게이트 */}
             {!isFullReadingOpen ? (
               <div className="rounded-2xl gold-border bg-night-900/70 backdrop-blur-sm p-4 sm:p-5 text-center space-y-4">
                 <p className="text-sm sm:text-base text-gold-100 font-serif leading-relaxed whitespace-pre-line">
-                  {'상세 풀이를 진행하는 동안\n15초 광고가 노출됩니다\n상세 풀이를 확인하시겠습니까?'}
+                  {'상세 풀이를 진행하는 동안\n광고가 노출됩니다\n상세 풀이를 확인하시겠습니까?'}
                 </p>
-                {!isAdPlaying ? (
+                {!detailAd.isAdPlaying ? (
                   <button
                     type="button"
                     onClick={handleOpenFullReadingWithAd}
@@ -1143,7 +1088,7 @@ export default function App() {
                   </button>
                 ) : (
                   <div className="w-full rounded-xl border border-gold-400/50 bg-night-800 py-3 text-xs font-bold text-gold-300">
-                    상세풀이 광고 재생 중... {adSecondsLeft}초 남았습니다
+                    상세풀이 광고 재생 중... ({detailAd.elapsedSec}초 경과)
                   </div>
                 )}
               </div>
@@ -1241,10 +1186,10 @@ export default function App() {
             >
               <p className="text-xs font-serif text-gold-400 tracking-wider">근본 사주 풀이</p>
               <p className="text-sm text-gold-100 font-serif leading-relaxed">
-                사주 풀이를 진행하는 동안 15초 광고가 노출됩니다 사주 풀이를 확인하시겠습니까?
+                사주 풀이를 진행하는 동안 광고가 노출됩니다 사주 풀이를 확인하시겠습니까?
               </p>
 
-              {!isSajuAdPlaying ? (
+              {!sajuAd.isAdPlaying ? (
                 <div className="grid grid-cols-2 gap-2.5 pt-1">
                   <button
                     type="button"
@@ -1263,8 +1208,8 @@ export default function App() {
                 </div>
               ) : (
                 <div className="w-full rounded-xl border border-gold-400/50 bg-night-800 py-3 text-xs font-bold text-gold-300">
-                  {sajuAdSecondsLeft > 0
-                    ? `사주 풀이 진행 중... 15초 광고 노출 (${sajuAdSecondsLeft}초)`
+                  {!sajuAdFinished
+                    ? `사주 풀이 진행 중... 광고 노출 (${sajuAd.elapsedSec}초 경과)`
                     : '사주 풀이 결과를 마무리하는 중입니다...'}
                 </div>
               )}
@@ -1272,7 +1217,7 @@ export default function App() {
           </div>
         )}
 
-        {/* 15초 광고 후 이동하는 사주풀이 결과 화면 */}
+        {/* 광고 후 이동하는 사주풀이 결과 화면 */}
         {stage === 'saju-result' && sajuResult && (
           <section className="mt-6 animate-fade-in-up space-y-4">
             <div className="text-center mb-4">
