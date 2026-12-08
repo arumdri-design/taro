@@ -73,7 +73,11 @@ function getCardBriefInfo(card: TarotCard | undefined, reversed: boolean) {
 function parseFortunePayload(raw: unknown): StructuredFortuneResult {
   if (raw && typeof raw === 'object') {
     const obj = raw as Record<string, unknown>;
-    if (typeof obj.hook_text === 'string' && obj.full_reading && typeof obj.full_reading === 'object') {
+    if (
+      typeof obj.hook_text === 'string' &&
+      obj.full_reading &&
+      typeof obj.full_reading === 'object'
+    ) {
       const fr = obj.full_reading as Record<string, unknown>;
       return {
         hook_text: obj.hook_text,
@@ -136,9 +140,8 @@ export default function App() {
   const [revealingIndex, setRevealingIndex] = useState<number | null>(null);
   const [revealFlipped, setRevealFlipped] = useState(false);
 
-  // 1회 API 호출로 수신한 구조화 결과 + 카드 뒤집기/15초 광고/상세 풀이 상태
+  // 1회 API 호출로 수신한 구조화 결과 + 상세풀이 전용 15초 광고 상태
   const [fortuneResult, setFortuneResult] = useState<StructuredFortuneResult | null>(null);
-  const [isHookShown, setIsHookShown] = useState(false);
   const [isAdPlaying, setIsAdPlaying] = useState(false);
   const [adSecondsLeft, setAdSecondsLeft] = useState(AD_DURATION_SEC);
   const [isFullReadingOpen, setIsFullReadingOpen] = useState(false);
@@ -228,7 +231,6 @@ export default function App() {
     setRevealingIndex(null);
     setRevealFlipped(false);
     setFortuneResult(null);
-    setIsHookShown(false);
     setIsAdPlaying(false);
     setAdSecondsLeft(AD_DURATION_SEC);
     setIsFullReadingOpen(false);
@@ -257,7 +259,6 @@ export default function App() {
     setRevealingIndex(null);
     setRevealFlipped(false);
     setFortuneResult(null);
-    setIsHookShown(false);
     setIsAdPlaying(false);
     setAdSecondsLeft(AD_DURATION_SEC);
     setIsFullReadingOpen(false);
@@ -265,6 +266,7 @@ export default function App() {
     setTimeout(() => setStage('select'), 1600);
   }, [question, sajuYear, sajuMonth, sajuDay, bgm, clearAdTimer]);
 
+  // 카드 선택 및 뒤집기에는 광고 없음
   const pickCard = (index: number) => {
     if (
       stage !== 'select' ||
@@ -301,7 +303,6 @@ export default function App() {
     clearAdTimer();
     setStage('loading');
     setError('');
-    setIsHookShown(false);
     setIsAdPlaying(false);
     setAdSecondsLeft(AD_DURATION_SEC);
     setIsFullReadingOpen(false);
@@ -331,14 +332,8 @@ export default function App() {
     }
   };
 
-  // 결과 화면에서 카드 뒤집기 시 추가 API 호출 없이 hook_text 즉시 노출
-  const handleRevealHookByCardFlip = () => {
-    if (!fortuneResult) return;
-    setIsHookShown(true);
-  };
-
-  // 15초 광고 시청 후 미리 받아둔 full_reading 공개
-  const handleWatchAdAndUnlock = () => {
+  // 상세풀이 전용 15초 광고 재생 후 full_reading 열기
+  const handleOpenFullReadingWithAd = () => {
     if (!fortuneResult || isAdPlaying || isFullReadingOpen) return;
 
     clearAdTimer();
@@ -662,7 +657,7 @@ export default function App() {
           </section>
         )}
 
-        {/* 2단계: 카드 선택 */}
+        {/* 2단계: 카드 선택 (광고 없음) */}
         {stage === 'select' && (
           <section className="flex flex-col gap-3 w-full pt-2 animate-fade-in-up">
             <div className="shrink-0">
@@ -752,7 +747,7 @@ export default function App() {
           </section>
         )}
 
-        {/* 카드 개별 선택 시 자동 뒤집힘 및 터치 유도 창 */}
+        {/* 카드 개별 선택 시 자동 뒤집힘 및 터치 유도 창 (광고 없음) */}
         {revealingIndex !== null && revealingItem && (
           <div
             onClick={handlePopupClick}
@@ -823,7 +818,7 @@ export default function App() {
           </section>
         )}
 
-        {/* 결과 (타로 + 사주 교차: 카드 뒤집기 -> hook_text -> 15초 광고 -> full_reading) */}
+        {/* 결과 화면: 카드·핵심 통찰은 무료 즉시 노출, 상세풀이만 15초 광고 후 공개 */}
         {stage === 'result' && (
           <section className="mt-6 animate-fade-in-up space-y-4">
             <div className="text-center mb-4">
@@ -837,11 +832,7 @@ export default function App() {
 
             <div className="flex justify-center gap-3 mb-2">
               {revealedCards.map((drawn, i) => (
-                <div
-                  key={i}
-                  onClick={handleRevealHookByCardFlip}
-                  className="w-24 sm:w-28 aspect-[270/450] relative cursor-pointer"
-                >
+                <div key={i} className="w-24 sm:w-28 aspect-[270/450] relative">
                   <TarotCardView
                     card={drawn.card}
                     reversed={drawn.reversed}
@@ -854,20 +845,7 @@ export default function App() {
               ))}
             </div>
 
-            {!isHookShown && fortuneResult?.hook_text && (
-              <div className="text-center">
-                <button
-                  type="button"
-                  onClick={handleRevealHookByCardFlip}
-                  className="rounded-xl border border-gold-400/60 bg-gold-500/15 px-4 py-2 text-xs font-serif font-bold text-gold-200 hover:bg-gold-500/25 transition-all"
-                >
-                  카드를 뒤집어 핵심 통찰 확인하기
-                </button>
-              </div>
-            )}
-
-            {/* 카드 뒤집기 즉시 노출되는 hook_text */}
-            {isHookShown && fortuneResult?.hook_text && (
+            {fortuneResult?.hook_text && (
               <article className="rounded-2xl gold-border bg-night-900/85 backdrop-blur-sm p-4 sm:p-5">
                 <p className="text-[11px] font-serif text-gold-400 mb-1.5">핵심 통찰</p>
                 <p className="text-sm sm:text-base text-gold-100 font-serif font-bold leading-relaxed">
@@ -876,58 +854,57 @@ export default function App() {
               </article>
             )}
 
-            {/* 15초 광고 시청 유도 및 재생 */}
-            {isHookShown && !isFullReadingOpen && (
+            {/* 상세풀이 전용 15초 광고 */}
+            {!isFullReadingOpen ? (
               <div className="rounded-2xl gold-border bg-night-900/70 backdrop-blur-sm p-4 text-center space-y-3">
                 <p className="text-xs text-mystic-300/85 leading-relaxed">
-                  사주 기질과 카드 흐름의 충돌 분석, 다가올 경고와 현실적 대처법이 준비되었습니다.
+                  상세풀이(내면 갈등·기질 충돌, 상황 흐름·경고, 현실적 대처)는 15초 광고 시청 후 열립니다.
                 </p>
                 {!isAdPlaying ? (
                   <button
                     type="button"
-                    onClick={handleWatchAdAndUnlock}
+                    onClick={handleOpenFullReadingWithAd}
                     className="w-full rounded-xl py-3 text-xs sm:text-sm font-bold bg-gradient-to-r from-gold-500 to-gold-400 text-night-950 shadow-lg shadow-gold-500/20 hover:brightness-110 transition-all"
                   >
-                    15초 광고 보고 상세 풀이 확인하기
+                    15초 광고 보고 상세풀이 보기
                   </button>
                 ) : (
                   <div className="w-full rounded-xl border border-gold-400/50 bg-night-800 py-3 text-xs font-bold text-gold-300">
-                    광고 시청 중... {adSecondsLeft}초 남았습니다
+                    상세풀이 광고 재생 중... {adSecondsLeft}초 남았습니다
                   </div>
                 )}
               </div>
-            )}
+            ) : (
+              fortuneResult && (
+                <article className="rounded-2xl gold-border bg-night-900/70 backdrop-blur-sm p-5 sm:p-6 space-y-5">
+                  <div>
+                    <h3 className="text-xs font-serif font-bold text-gold-300 mb-1.5">
+                      내면 갈등과 기질·카드 충돌
+                    </h3>
+                    <p className="text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
+                      {fortuneResult.full_reading.inner_conflict}
+                    </p>
+                  </div>
 
-            {/* 15초 광고 시청 완료 후 공개되는 full_reading */}
-            {isFullReadingOpen && fortuneResult && (
-              <article className="rounded-2xl gold-border bg-night-900/70 backdrop-blur-sm p-5 sm:p-6 space-y-5">
-                <div>
-                  <h3 className="text-xs font-serif font-bold text-gold-300 mb-1.5">
-                    내면 갈등과 기질·카드 충돌
-                  </h3>
-                  <p className="text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
-                    {fortuneResult.full_reading.inner_conflict}
-                  </p>
-                </div>
+                  <div>
+                    <h3 className="text-xs font-serif font-bold text-gold-300 mb-1.5">
+                      상황 흐름과 현실적 경고
+                    </h3>
+                    <p className="text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
+                      {fortuneResult.full_reading.flow_and_warning}
+                    </p>
+                  </div>
 
-                <div>
-                  <h3 className="text-xs font-serif font-bold text-gold-300 mb-1.5">
-                    상황 흐름과 현실적 경고
-                  </h3>
-                  <p className="text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
-                    {fortuneResult.full_reading.flow_and_warning}
-                  </p>
-                </div>
-
-                <div>
-                  <h3 className="text-xs font-serif font-bold text-gold-300 mb-1.5">
-                    지금 당장 취할 현실적 대처
-                  </h3>
-                  <p className="text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
-                    {fortuneResult.full_reading.action_advice}
-                  </p>
-                </div>
-              </article>
+                  <div>
+                    <h3 className="text-xs font-serif font-bold text-gold-300 mb-1.5">
+                      지금 당장 취할 현실적 대처
+                    </h3>
+                    <p className="text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
+                      {fortuneResult.full_reading.action_advice}
+                    </p>
+                  </div>
+                </article>
+              )
             )}
 
             <div className="grid grid-cols-2 gap-2.5 pt-1">
