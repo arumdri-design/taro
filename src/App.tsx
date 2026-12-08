@@ -554,9 +554,14 @@ export default function App() {
 
   const lunaReader = readers[0];
   const kaiReader = readers[1] ?? readers[0];
+  const isQuestionStage = stage === 'question';
 
   return (
-    <div className="starfield-bg min-h-screen min-h-dvh text-mystic-300 font-sans relative overflow-x-hidden flex flex-col">
+    <div
+      className={`starfield-bg text-mystic-300 font-sans relative flex flex-col ${
+        isQuestionStage ? 'h-dvh overflow-hidden' : 'min-h-screen min-h-dvh overflow-x-hidden'
+      }`}
+    >
       <Starfield />
 
       {/* 화면 최상단 고정 헤더: 제목 및 소리 온오프 */}
@@ -588,8 +593,8 @@ export default function App() {
       </header>
 
       {/* 모바일 앱 프레임 컨테이너 */}
-      <div className="relative z-10 w-full max-w-[430px] mx-auto flex-1 flex flex-col pt-14">
-        <main className={`w-full px-4 flex-1 ${stage === 'question' ? 'pb-3' : 'pb-6'}`}>
+      <div className="relative z-10 w-full max-w-[430px] mx-auto flex-1 flex flex-col pt-14 min-h-0">
+        <main className={`w-full px-4 flex-1 min-h-0 ${isQuestionStage ? 'pb-2 overflow-hidden' : 'pb-6'}`}>
           {/* 1단계: 점술가 선택 + 사주 입력폼(질문 입력란 위) + 고민 입력 */}
           {stage === 'question' && (
             <section className="mt-1.5 animate-fade-in-up space-y-2">
@@ -757,7 +762,7 @@ export default function App() {
                   </select>
                 </div>
 
-                {/* 기존 타로 고민 입력란 (세로 1.5배 비율: rows=2 -> rows=3) */}
+                {/* 기존 타로 고민 입력란 (세로 1.5배 비율: rows=3) */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="block text-xs text-gold-400 font-serif">
