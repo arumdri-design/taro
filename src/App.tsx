@@ -39,6 +39,7 @@ interface StructuredFortuneResult {
 const SLOT_LABELS = ['첫 번째 카드', '두 번째 카드', '세 번째 카드'] as const;
 const MAX_PICKS = 3;
 const TOTAL_SHOWN = Math.min(78, tarotCards.length);
+const CARDS_PER_ROW = 8;
 const AD_DURATION_SEC = 15;
 
 function pickRandomCards(count: number): DrawnCard[] {
@@ -219,6 +220,19 @@ export default function App() {
       birthHour: sajuHour === '모름' ? undefined : parseInt(sajuHour, 10),
     };
   }, [sajuName, sajuGender, sajuCalendar, sajuYear, sajuMonth, sajuDay, sajuHour]);
+
+  const deckRows = useMemo(() => {
+    const rows: Array<{ item: DrawnCard; idx: number }[]> = [];
+    for (let i = 0; i < deck.length; i += CARDS_PER_ROW) {
+      rows.push(
+        deck.slice(i, i + CARDS_PER_ROW).map((item, offset) => ({
+          item,
+          idx: i + offset,
+        }))
+      );
+    }
+    return rows;
+  }, [deck]);
 
   const revealedCards = useMemo(
     () =>
@@ -842,7 +856,7 @@ export default function App() {
           </section>
         )}
 
-        {/* 2단계: 한 줄 10장 동일 크기 겹침 배열 + 세로 스크롤 카드 선택 */}
+        {/* 2단계: 한 줄 8장 동일 크기 일정 간격 겹침 배열 + 세로 스크롤 카드 선택 */}
         {stage === 'select' && (
           <section className="flex flex-col gap-4 w-full pt-2 animate-fade-in-up">
             <div>
@@ -909,55 +923,58 @@ export default function App() {
               </div>
             )}
 
-            {/* 한 줄 10장씩 동일 크기로 겹쳐 배치하는 세로 스크롤 덱 */}
+            {/* 한 줄 8장씩 동일 크기로 일정 간격 겹쳐 배치하는 세로 스크롤 덱 */}
             <div className="rounded-2xl gold-border bg-night-900/65 backdrop-blur-sm p-3">
               <div className="flex items-center justify-between mb-2.5 px-0.5">
                 <span className="text-xs font-serif text-gold-300">
-                  카드 덱 ({TOTAL_SHOWN}장 · 한 줄 10장)
+                  카드 덱 ({TOTAL_SHOWN}장 · 한 줄 {CARDS_PER_ROW}장)
                 </span>
                 <span className="text-[11px] text-mystic-300/65">
                   위아래 스크롤로 선택
                 </span>
               </div>
 
-              <div className="max-h-[56vh] overflow-y-auto px-1 py-1">
-                <div className="grid grid-cols-10 gap-y-2.5 items-stretch">
-                  {deck.map((item, idx) => {
-                    const pickedOrder = picked.indexOf(idx);
-                    const isPicked = pickedOrder !== -1;
-                    const isDisabled =
-                      revealingIndex !== null || (!isPicked && picked.length >= MAX_PICKS);
-                    const isRowStart = idx % 10 === 0;
+              <div className="max-h-[56vh] overflow-y-auto px-1 py-1.5 space-y-2.5">
+                {deckRows.map((row, rowIdx) => (
+                  <div
+                    key={`deck-row-${rowIdx}`}
+                    className="flex items-center justify-center w-full"
+                  >
+                    {row.map(({ item, idx }, colIdx) => {
+                      const pickedOrder = picked.indexOf(idx);
+                      const isPicked = pickedOrder !== -1;
+                      const isDisabled =
+                        revealingIndex !== null || (!isPicked && picked.length >= MAX_PICKS);
 
-                    return (
-                      <button
-                        key={`${item.card.id}-${idx}`}
-                        type="button"
-                        disabled={isDisabled || isPicked}
-                        onClick={() => pickCard(idx)}
-                        aria-label={`${idx + 1}번째 카드 선택`}
-                        className={`relative w-full min-w-0 aspect-[270/450] rounded-md overflow-hidden border transition-all focus:outline-none ${
-                          isRowStart ? '' : '-ml-2.5 sm:-ml-3'
-                        } ${
-                          isPicked
-                            ? 'border-gold-400 opacity-45 z-10 ring-2 ring-gold-400/70'
-                            : isDisabled
-                              ? 'border-gold-500/20 opacity-50'
-                              : 'border-gold-500/45 hover:border-gold-300 hover:-translate-y-1 hover:z-20 active:scale-95 shadow-md'
-                        }`}
-                      >
-                        <img
-                          src="/images/card-back.png"
-                          alt={`타로 카드 ${idx + 1}`}
-                          className="w-full h-full object-cover"
-                        />
-                        <span className="absolute bottom-0.5 right-0.5 rounded bg-night-950/85 px-0.5 text-[8px] font-mono text-gold-200 leading-tight">
-                          {isPicked ? `${pickedOrder + 1}` : idx + 1}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                      return (
+                        <button
+                          key={`${item.card.id}-${idx}`}
+                          type="button"
+                          disabled={isDisabled || isPicked}
+                          onClick={() => pickCard(idx)}
+                          aria-label={`${idx + 1}번째 카드 선택`}
+                          style={colIdx > 0 ? { marginLeft: '-10px' } : undefined}
+                          className={`relative w-11 sm:w-12 aspect-[270/450] shrink-0 rounded-md overflow-hidden border transition-all focus:outline-none ${
+                            isPicked
+                              ? 'border-gold-400 opacity-45 z-10 ring-2 ring-gold-400/70'
+                              : isDisabled
+                                ? 'border-gold-500/20 opacity-50'
+                                : 'border-gold-500/45 hover:border-gold-300 hover:-translate-y-1 hover:z-20 active:scale-95 shadow-md'
+                          }`}
+                        >
+                          <img
+                            src="/images/card-back.png"
+                            alt={`타로 카드 ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                          <span className="absolute bottom-0.5 right-0.5 rounded bg-night-950/85 px-1 py-0.2 text-[8px] font-mono text-gold-200 leading-tight">
+                            {isPicked ? `${pickedOrder + 1}` : idx + 1}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
               </div>
             </div>
           </section>
