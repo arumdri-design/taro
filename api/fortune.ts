@@ -24,7 +24,7 @@ const FORTUNE_JSON_SCHEMA = {
         hook_text: {
           type: 'string',
           description:
-            '사주 기질과 현재 국면의 핵심 충돌을 찌르는 1~2문장의 날카롭고 단정적인 후킹 문구',
+            '대상의 현재 상태와 핵심 팩트를 단정적으로 짚되, 숨겨진 갈등 구조와 다음 풀이의 핵심 국면이 궁금해지도록 만드는 1~2문장의 핵심 통찰',
         },
         full_reading: {
           type: 'object',
@@ -152,6 +152,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const isSajuOnly = type === 'saju';
 
+    const hookDesignRule = `
+[핵심 통찰(hook_text) 작성 규칙]
+1. 대상의 현 상태(현재 마주한 국면, 멈춤·압박·선택 기로 등)를 현실 팩트 기반으로 먼저 짚으세요.
+2. 단순 결론 요약으로 끝내지 말고, 이 국면을 가르는 숨은 변수나 다음 풀이(갈등 구조·흐름·대처법)가 궁금해지도록 핵심 긴장점을 남기세요.
+3. 전체 길이는 1~2문장으로 간결하게 유지하고, 상황에 맞는 짧은 립서비스는 1문장 이내로만 가볍게 포함하세요.
+`.trim();
+
     const tarotSystemPrompt = `
 당신은 '${reader.name}'(${reader.nameEn})이라는 이름의 사주 명리 및 타로 점술 상담가입니다.
 페르소나 성향: ${reader.personality}
@@ -160,6 +167,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 - "~할 수 있습니다", "~해보세요", "노력하세요", "긍정적으로 생각하세요", "소통이 중요합니다", "응원합니다", "잘 될 거예요" 같은 추상적·교과서적 조언이나 기계적 위로 화법을 절대 쓰지 마세요.
 - 모호한 양비론이나 뻔한 덕담을 배제하고, 현실적이고 핵심적인 사실 위주로 단정·선명하게 말하세요.
 - 단, 상황에 맞는 짤막한 립서비스는 1문장 이내로만 가볍게 포함하세요.
+
+${hookDesignRule}
 
 [사주 기반 타로 해석 원칙]
 1. 반드시 '사주 원국·타고난 기질'을 해석의 1차 토대(기준점)로 삼고, 그 기질 위에 현재 뽑힌 '타로 카드'가 어떤 국면과 충돌·증폭을 일으키는지 중심으로 풀이하세요.
@@ -178,6 +187,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 - 모호한 양비론이나 뻔한 덕담을 배제하고, 현실적이고 핵심적인 사실 위주로 단정·선명하게 말하세요.
 - 단, 상황에 맞는 짤막한 립서비스는 1문장 이내로만 가볍게 포함하세요.
 
+${hookDesignRule}
+
 [정밀 사주 풀이 원칙]
 1. 사주 원국(성별, 양/음력, 생년월일, 태어난 시)을 기준으로 타고난 기질, 강하게 작용하는 성향, 지금 시기에 억눌리거나 부딪히는 국면을 단정적 어투("~입니다", "~군요", "~한 상태입니다")로 짚어주세요.
 2. full_reading의 inner_conflict, flow_and_warning, action_advice는 특정 질문에 갇히지 말고 사주 원국·기질·대운·세운 등 '전체 사주'의 핵심 구조와 현실적 흐름·대처를 중심으로 풀이하세요.
@@ -191,9 +202,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 [초점 질문]: "${question}"
 
 지침:
-1. hook_text, inner_conflict, flow_and_warning, action_advice는 전체 사주 관점의 현실적 팩트 중심으로 작성하세요.
-2. today_fortune_fact는 위 [초점 질문]("${question}")에 대한 핵심 사주 판단을 중심으로 작성하세요.
-3. JSON 스키마의 모든 필드를 빠짐없이 채우세요.
+1. hook_text는 현재 사주·질문 상태의 핵심 팩트를 짚으면서 이후 풀이가 궁금해지도록 1~2문장으로 작성하세요.
+2. inner_conflict, flow_and_warning, action_advice는 전체 사주 관점의 현실적 팩트 중심으로 작성하세요.
+3. today_fortune_fact는 위 [초점 질문]("${question}")에 대한 핵심 사주 판단을 중심으로 작성하세요.
+4. JSON 스키마의 모든 필드를 빠짐없이 채우세요.
 `.trim()
       : `
 [풀이 유형]: 사주 기반 타로 점괘
@@ -202,7 +214,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 [뽑힌 타로 카드]:
 ${cardDescriptions || '선택된 카드 없음'}
 
-위 조건에 맞춰 JSON 스키마의 모든 필드를 정확히 채워 점괘를 작성하세요.
+지침:
+1. hook_text는 현재 상태의 핵심 팩트를 짚으면서 상세 풀이가 궁금해지도록 1~2문장으로 작성하세요.
+2. JSON 스키마의 모든 필드를 정확히 채워 점괘를 작성하세요.
 `.trim();
 
     const response = await fetch('https://api.openai.com/v1/chat/completions', {
