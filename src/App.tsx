@@ -28,6 +28,7 @@ interface FortuneFullReading {
   inner_conflict: string;
   flow_and_warning: string;
   action_advice: string;
+  today_fortune_fact?: string;
 }
 
 interface StructuredFortuneResult {
@@ -89,6 +90,8 @@ function parseFortunePayload(raw: unknown): StructuredFortuneResult {
           inner_conflict: String(fr.inner_conflict ?? ''),
           flow_and_warning: String(fr.flow_and_warning ?? ''),
           action_advice: String(fr.action_advice ?? ''),
+          today_fortune_fact:
+            typeof fr.today_fortune_fact === 'string' ? fr.today_fortune_fact : '',
         },
       };
     }
@@ -112,6 +115,7 @@ function parseFortunePayload(raw: unknown): StructuredFortuneResult {
         inner_conflict: trimmed,
         flow_and_warning: trimmed,
         action_advice: trimmed,
+        today_fortune_fact: '',
       },
     };
   }
@@ -122,6 +126,7 @@ function parseFortunePayload(raw: unknown): StructuredFortuneResult {
       inner_conflict: '',
       flow_and_warning: '',
       action_advice: '',
+      today_fortune_fact: '',
     },
   };
 }
@@ -150,7 +155,7 @@ export default function App() {
   const [adSecondsLeft, setAdSecondsLeft] = useState(AD_DURATION_SEC);
   const [isFullReadingOpen, setIsFullReadingOpen] = useState(false);
 
-  // 결과 화면 -> 사주풀이 안내 확인 / 15초 광고 / 사주풀이 결과 상태
+  // 결과 화면 -> 사주풀이 팝업 / 15초 광고 / 사주풀이 결과 상태
   const [showSajuAdPrompt, setShowSajuAdPrompt] = useState(false);
   const [isSajuAdPlaying, setIsSajuAdPlaying] = useState(false);
   const [sajuAdSecondsLeft, setSajuAdSecondsLeft] = useState(AD_DURATION_SEC);
@@ -257,12 +262,14 @@ export default function App() {
 
   const sajuFullReadingText = useMemo(() => {
     if (!sajuResult) return '';
-    const { inner_conflict, flow_and_warning, action_advice } = sajuResult.full_reading;
+    const { inner_conflict, flow_and_warning, action_advice, today_fortune_fact } =
+      sajuResult.full_reading;
     return [
-      sajuResult.hook_text ? `[사주 핵심 통찰]\n${sajuResult.hook_text}` : '',
-      inner_conflict ? `[타고난 기질 및 시기 충돌]\n${inner_conflict}` : '',
-      flow_and_warning ? `[운의 흐름 및 현실적 경고]\n${flow_and_warning}` : '',
-      action_advice ? `[당장 취할 현실적 대처]\n${action_advice}` : '',
+      sajuResult.hook_text ? `[사주 본원 핵심]\n${sajuResult.hook_text}` : '',
+      inner_conflict ? `[타고난 사주 기질과 원국 구조]\n${inner_conflict}` : '',
+      flow_and_warning ? `[인생 대운·세운 흐름과 주의점]\n${flow_and_warning}` : '',
+      action_advice ? `[기질을 살리는 현실적 대처]\n${action_advice}` : '',
+      today_fortune_fact ? `[오늘의 운세 (질문 팩트 체크)]\n${today_fortune_fact}` : '',
     ]
       .filter(Boolean)
       .join('\n\n');
@@ -447,7 +454,12 @@ export default function App() {
   const handleClickSajuButton = () => {
     if (isSajuAdPlaying) return;
     setError('');
-    setShowSajuAdPrompt((prev) => !prev);
+    setShowSajuAdPrompt(true);
+  };
+
+  const handleCloseSajuPopup = () => {
+    if (isSajuAdPlaying) return;
+    setShowSajuAdPrompt(false);
   };
 
   const handleProceedSajuWithAd = async () => {
@@ -480,19 +492,37 @@ export default function App() {
 
     setIsSajuApiLoading(true);
     try {
+      const trimmedQuestion = question.trim();
       const responseData = await (getSajuReading as unknown as (
-        input: SajuInput & { question?: string },
+        input: SajuInput & {
+          readingMode: 'fundamental_saju_with_today_fact';
+          todayQuestion?: string;
+        },
         r: Reader,
         key: string
       ) => Promise<unknown>)(
         {
           ...saju,
-          question: question.trim(),
+          readingMode: 'fundamental_saju_with_today_fact',
+          todayQuestion: trimmedQuestion || undefined,
         },
         reader,
         apiKey
       );
-      setSajuResult(parseFortunePayload(responseData));
+
+      const parsed = parseFortunePayload(responseData);
+      const fallbackFact = trimmedQuestion
+        ? `"${trimmedQuestion}" 사안에 대해서는 감정적 기대보다 현재 주어진 조건과 사실관계를 냉정하게 구분해 판단하는 것이 핵심입니다.`
+        : '오늘 하루는 급하게 결론을 내리기보다 확인된 사실 위주로 움직이는 것이 유리합니다.';
+
+      setSajuResult({
+        ...parsed,
+        full_reading: {
+          ...parsed.full_reading,
+          today_fortune_fact:
+            parsed.full_reading.today_fortune_fact?.trim() || fallbackFact,
+        },
+      });
     } catch (err) {
       clearSajuAdTimer();
       setIsSajuAdPlaying(false);
@@ -1111,40 +1141,6 @@ export default function App() {
                     </div>
                   </article>
 
-                  {/* 사주풀이 15초 광고 안내 및 진행하기 영역 */}
-                  {showSajuAdPrompt && (
-                    <div className="rounded-2xl gold-border bg-night-900/90 backdrop-blur-sm p-4 text-center space-y-3">
-                      <p className="text-xs sm:text-sm text-gold-100 font-serif leading-relaxed">
-                        사주 풀이를 진행하는 동안 15초 광고가 노출됩니다 사주 풀이를 확인하시겠습니까?
-                      </p>
-
-                      {!isSajuAdPlaying ? (
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setShowSajuAdPrompt(false)}
-                            className="rounded-xl py-2.5 text-xs font-bold border border-gold-500/35 bg-night-800 text-mystic-300 hover:bg-night-700 transition-all"
-                          >
-                            취소
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleProceedSajuWithAd}
-                            className="rounded-xl py-2.5 text-xs font-bold bg-gradient-to-r from-gold-500 to-gold-400 text-night-950 shadow-lg hover:brightness-110 transition-all"
-                          >
-                            진행하기
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="w-full rounded-xl border border-gold-400/50 bg-night-800 py-3 text-xs font-bold text-gold-300">
-                          {sajuAdSecondsLeft > 0
-                            ? `사주 풀이 진행 중... 15초 광고 노출 (${sajuAdSecondsLeft}초)`
-                            : '사주 풀이 결과를 마무리하는 중입니다...'}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
                   {error && (
                     <div className="flex items-start gap-2 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
                       <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
@@ -1195,6 +1191,49 @@ export default function App() {
           </section>
         )}
 
+        {/* 사주풀이 중앙 팝업 메뉴 */}
+        {showSajuAdPrompt && (
+          <div
+            onClick={handleCloseSajuPopup}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-night-950/85 backdrop-blur-md p-4 animate-fade-in"
+          >
+            <div
+              className="w-full max-w-sm rounded-2xl gold-border bg-night-900 p-5 text-center shadow-2xl space-y-4 animate-scale-up"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <p className="text-xs font-serif text-gold-400 tracking-wider">근본 사주 풀이</p>
+              <p className="text-sm text-gold-100 font-serif leading-relaxed">
+                사주 풀이를 진행하는 동안 15초 광고가 노출됩니다 사주 풀이를 확인하시겠습니까?
+              </p>
+
+              {!isSajuAdPlaying ? (
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleProceedSajuWithAd}
+                    className="rounded-xl py-2.5 text-xs font-bold bg-gradient-to-r from-gold-500 to-gold-400 text-night-950 shadow-lg hover:brightness-110 transition-all"
+                  >
+                    진행하기
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCloseSajuPopup}
+                    className="rounded-xl py-2.5 text-xs font-bold border border-gold-500/35 bg-night-800 text-mystic-300 hover:bg-night-700 transition-all"
+                  >
+                    취소
+                  </button>
+                </div>
+              ) : (
+                <div className="w-full rounded-xl border border-gold-400/50 bg-night-800 py-3 text-xs font-bold text-gold-300">
+                  {sajuAdSecondsLeft > 0
+                    ? `사주 풀이 진행 중... 15초 광고 노출 (${sajuAdSecondsLeft}초)`
+                    : '사주 풀이 결과를 마무리하는 중입니다...'}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* 15초 광고 후 이동하는 사주풀이 결과 화면 */}
         {stage === 'saju-result' && sajuResult && (
           <section className="mt-6 animate-fade-in-up space-y-4">
@@ -1210,7 +1249,7 @@ export default function App() {
 
             {sajuResult.hook_text && (
               <article className="rounded-2xl gold-border bg-night-900/85 backdrop-blur-sm p-4 sm:p-5">
-                <p className="text-[11px] font-serif text-gold-400 mb-1.5">사주 핵심 통찰</p>
+                <p className="text-[11px] font-serif text-gold-400 mb-1.5">사주 본원 핵심</p>
                 <p className="text-sm sm:text-base text-gold-100 font-serif font-bold leading-relaxed">
                   {sajuResult.hook_text}
                 </p>
@@ -1220,7 +1259,7 @@ export default function App() {
             <article className="rounded-2xl gold-border bg-night-900/70 backdrop-blur-sm p-5 sm:p-6 space-y-5">
               <div>
                 <h3 className="text-xs font-serif font-bold text-gold-300 mb-1.5">
-                  타고난 기질과 시기 충돌
+                  타고난 사주 기질과 원국 구조
                 </h3>
                 <p className="text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
                   {sajuResult.full_reading.inner_conflict}
@@ -1229,7 +1268,7 @@ export default function App() {
 
               <div>
                 <h3 className="text-xs font-serif font-bold text-gold-300 mb-1.5">
-                  운의 흐름과 현실적 경고
+                  인생 대운·세운 흐름과 주의점
                 </h3>
                 <p className="text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
                   {sajuResult.full_reading.flow_and_warning}
@@ -1238,12 +1277,23 @@ export default function App() {
 
               <div>
                 <h3 className="text-xs font-serif font-bold text-gold-300 mb-1.5">
-                  지금 당장 취할 현실적 대처
+                  기질을 살리는 현실적 대처
                 </h3>
                 <p className="text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
                   {sajuResult.full_reading.action_advice}
                 </p>
               </div>
+
+              {sajuResult.full_reading.today_fortune_fact && (
+                <div className="pt-4 border-t border-gold-500/25">
+                  <h3 className="text-xs font-serif font-bold text-gold-400 mb-1.5">
+                    오늘의 운세 (질문 팩트 체크)
+                  </h3>
+                  <p className="text-sm text-gold-100/95 leading-[1.7] font-serif whitespace-pre-wrap">
+                    {sajuResult.full_reading.today_fortune_fact}
+                  </p>
+                </div>
+              )}
             </article>
 
             <div className="grid grid-cols-3 gap-2 pt-1">
