@@ -1106,7 +1106,7 @@ export default function App() {
             {!isFullReadingOpen ? (
               <div className="rounded-2xl gold-border bg-night-900/70 backdrop-blur-sm p-4 sm:p-5 text-center space-y-4">
                 <p className="text-sm sm:text-base text-gold-100 font-serif leading-relaxed whitespace-pre-line">
-                  {'상세 풀이를 진행하는 동안 15초 광고가 노출됩니다.\n상세 풀이를 확인하시겠습니까?'}
+                  {'상세 풀이를 진행하는 동안\n15초 광고가 노출됩니다\n상세 풀이를 확인하시겠습니까?'}
                 </p>
                 {!isAdPlaying ? (
                   <button
@@ -1114,7 +1114,7 @@ export default function App() {
                     onClick={handleOpenFullReadingWithAd}
                     className="w-full rounded-xl py-3 text-xs sm:text-sm font-bold bg-gradient-to-r from-gold-500 to-gold-400 text-night-950 shadow-lg shadow-gold-500/20 hover:brightness-110 transition-all"
                   >
-                    상세풀이 보기
+                    {`${reader.name}의 상세 풀이 보기`}
                   </button>
                 ) : (
                   <div className="w-full rounded-xl border border-gold-400/50 bg-night-800 py-3 text-xs font-bold text-gold-300">
