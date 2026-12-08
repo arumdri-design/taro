@@ -37,7 +37,26 @@ interface StructuredFortuneResult {
   full_reading: FortuneFullReading;
 }
 
+interface PersistedSessionState {
+  stage: Stage;
+  question: string;
+  sajuName: string;
+  sajuGender: SajuGender;
+  sajuCalendar: SajuCalendar;
+  sajuYear: string;
+  sajuMonth: string;
+  sajuDay: string;
+  sajuHour: string;
+  deckIds: Array<{ cardId: string; reversed: boolean }>;
+  picked: number[];
+  fortuneResult: StructuredFortuneResult | null;
+  isFullReadingOpen: boolean;
+  sajuResult: StructuredFortuneResult | null;
+  readerId: string;
+}
+
 const APP_TITLE = '운명 AI 타로 상담소';
+const SESSION_STORAGE_KEY = 'fate_ai_tarot_session_v1';
 const SLOT_LABELS = ['첫 번째 카드', '두 번째 카드', '세 번째 카드'] as const;
 const MAX_PICKS = 3;
 const TOTAL_SHOWN = Math.min(78, tarotCards.length);
@@ -144,37 +163,91 @@ function parseFortunePayload(raw: unknown): StructuredFortuneResult {
   };
 }
 
+function loadSavedSession(): Partial<PersistedSessionState> | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PersistedSessionState>;
+    if (!parsed || typeof parsed !== 'object') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
-  const [stage, setStage] = useState<Stage>('question');
-  const [question, setQuestion] = useState('');
+  const savedSession = useMemo(() => loadSavedSession(), []);
+
+  const initialStage: Stage = useMemo(() => {
+    const s = savedSession?.stage;
+    if (s === 'select' || s === 'result' || s === 'saju-result') return s;
+    if (s === 'loading' || s === 'shuffle') return 'select';
+    return 'question';
+  }, [savedSession]);
+
+  const initialReader: Reader = useMemo(() => {
+    if (savedSession?.readerId) {
+      const found = readers.find((r) => r.id === savedSession.readerId);
+      if (found) return found;
+    }
+    return readers[0];
+  }, [savedSession]);
+
+  const initialDeck: DrawnCard[] = useMemo(() => {
+    if (!Array.isArray(savedSession?.deckIds) || savedSession.deckIds.length === 0) {
+      return [];
+    }
+    const mapById = new Map(tarotCards.map((c) => [c.id, c]));
+    return savedSession.deckIds
+      .map((entry) => {
+        const card = mapById.get(entry.cardId);
+        if (!card) return null;
+        return { card, reversed: Boolean(entry.reversed) };
+      })
+      .filter((item): item is DrawnCard => Boolean(item));
+  }, [savedSession]);
+
+  const [stage, setStage] = useState<Stage>(initialStage);
+  const [question, setQuestion] = useState<string>(savedSession?.question ?? '');
 
   // 사주 입력 상태 (질문 입력란 위쪽에 배치)
-  const [sajuName, setSajuName] = useState('');
-  const [sajuGender, setSajuGender] = useState<SajuGender>('male');
-  const [sajuCalendar, setSajuCalendar] = useState<SajuCalendar>('solar');
-  const [sajuYear, setSajuYear] = useState('1995');
-  const [sajuMonth, setSajuMonth] = useState('5');
-  const [sajuDay, setSajuDay] = useState('15');
-  const [sajuHour, setSajuHour] = useState('모름');
+  const [sajuName, setSajuName] = useState<string>(savedSession?.sajuName ?? '');
+  const [sajuGender, setSajuGender] = useState<SajuGender>(savedSession?.sajuGender ?? 'male');
+  const [sajuCalendar, setSajuCalendar] = useState<SajuCalendar>(
+    savedSession?.sajuCalendar ?? 'solar'
+  );
+  const [sajuYear, setSajuYear] = useState<string>(savedSession?.sajuYear ?? '1995');
+  const [sajuMonth, setSajuMonth] = useState<string>(savedSession?.sajuMonth ?? '5');
+  const [sajuDay, setSajuDay] = useState<string>(savedSession?.sajuDay ?? '15');
+  const [sajuHour, setSajuHour] = useState<string>(savedSession?.sajuHour ?? '모름');
 
-  const [deck, setDeck] = useState<DrawnCard[]>([]);
-  const [picked, setPicked] = useState<number[]>([]);
+  const [deck, setDeck] = useState<DrawnCard[]>(initialDeck);
+  const [picked, setPicked] = useState<number[]>(
+    Array.isArray(savedSession?.picked) ? savedSession.picked : []
+  );
   const [revealingIndex, setRevealingIndex] = useState<number | null>(null);
   const [revealFlipped, setRevealFlipped] = useState(false);
 
   // 타로 결과 + 상세풀이 상태
-  const [fortuneResult, setFortuneResult] = useState<StructuredFortuneResult | null>(null);
-  const [isFullReadingOpen, setIsFullReadingOpen] = useState(false);
+  const [fortuneResult, setFortuneResult] = useState<StructuredFortuneResult | null>(
+    savedSession?.fortuneResult ?? null
+  );
+  const [isFullReadingOpen, setIsFullReadingOpen] = useState<boolean>(
+    Boolean(savedSession?.isFullReadingOpen)
+  );
 
   // 결과 화면 -> 사주풀이 팝업 / 광고 / 사주풀이 결과 상태
   const [showSajuAdPrompt, setShowSajuAdPrompt] = useState(false);
   const [sajuAdFinished, setSajuAdFinished] = useState(false);
-  const [sajuResult, setSajuResult] = useState<StructuredFortuneResult | null>(null);
+  const [sajuResult, setSajuResult] = useState<StructuredFortuneResult | null>(
+    savedSession?.sajuResult ?? null
+  );
   const [isSajuApiLoading, setIsSajuApiLoading] = useState(false);
 
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
-  const [reader, setReader] = useState<Reader>(readers[0]);
+  const [reader, setReader] = useState<Reader>(initialReader);
   const bgm = useAmbientBgm();
 
   const detailAd = useRewardedAdGate({ simulatedDurationMs: 3000 });
@@ -186,6 +259,74 @@ export default function App() {
   useEffect(() => {
     document.title = APP_TITLE;
   }, []);
+
+  // 진행 중 단계에서는 당겨서 새로고침(Pull-to-Refresh)을 차단
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const prevHtmlOverscroll = document.documentElement.style.overscrollBehaviorY;
+    const prevBodyOverscroll = document.body.style.overscrollBehaviorY;
+
+    if (stage !== 'question') {
+      document.documentElement.style.overscrollBehaviorY = 'none';
+      document.body.style.overscrollBehaviorY = 'none';
+    } else {
+      document.documentElement.style.overscrollBehaviorY = prevHtmlOverscroll || '';
+      document.body.style.overscrollBehaviorY = prevBodyOverscroll || '';
+    }
+
+    return () => {
+      document.documentElement.style.overscrollBehaviorY = prevHtmlOverscroll;
+      document.body.style.overscrollBehaviorY = prevBodyOverscroll;
+    };
+  }, [stage]);
+
+  // 새로고침 시 진행 상태 자동 저장
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      if (stage === 'question' && !question.trim() && deck.length === 0) {
+        window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+        return;
+      }
+
+      const payload: PersistedSessionState = {
+        stage,
+        question,
+        sajuName,
+        sajuGender,
+        sajuCalendar,
+        sajuYear,
+        sajuMonth,
+        sajuDay,
+        sajuHour,
+        deckIds: deck.map((d) => ({ cardId: d.card.id, reversed: d.reversed })),
+        picked,
+        fortuneResult,
+        isFullReadingOpen,
+        sajuResult,
+        readerId: reader.id,
+      };
+      window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // 스토리지 용량 초과 등 무시
+    }
+  }, [
+    stage,
+    question,
+    sajuName,
+    sajuGender,
+    sajuCalendar,
+    sajuYear,
+    sajuMonth,
+    sajuDay,
+    sajuHour,
+    deck,
+    picked,
+    fortuneResult,
+    isFullReadingOpen,
+    sajuResult,
+    reader.id,
+  ]);
 
   useEffect(() => {
     if (sajuAdFinished && sajuResult && !isSajuApiLoading) {
@@ -284,6 +425,13 @@ export default function App() {
     detailAd.cancelAd();
     sajuAd.cancelAd();
     autoSubmittedPickRef.current = false;
+    if (typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+      } catch {
+        // 무시
+      }
+    }
     setStage('question');
     setQuestion('');
     setDeck([]);
@@ -559,7 +707,9 @@ export default function App() {
   return (
     <div
       className={`starfield-bg text-mystic-300 font-sans relative flex flex-col ${
-        isQuestionStage ? 'h-dvh overflow-hidden' : 'min-h-screen min-h-dvh overflow-x-hidden'
+        isQuestionStage
+          ? 'h-dvh overflow-hidden'
+          : 'min-h-screen min-h-dvh overflow-x-hidden overscroll-y-none'
       }`}
     >
       <Starfield />
@@ -920,7 +1070,7 @@ export default function App() {
                   </span>
                 </div>
 
-                <div className="max-h-[52vh] overflow-y-auto px-1 py-1 space-y-2">
+                <div className="max-h-[52vh] overflow-y-auto overscroll-contain px-1 py-1 space-y-2">
                   {deckRows.map((row, rowIdx) => (
                     <div
                       key={`deck-row-${rowIdx}`}
