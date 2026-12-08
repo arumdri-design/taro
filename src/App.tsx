@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import Starfield from '@/components/Starfield';
 import TarotCardView from '@/components/TarotCardView';
-import FanSpread from '@/components/FanSpread';
 import useAmbientBgm from '@/hooks/useAmbientBgm';
 import { tarotCards, type TarotCard } from '@/data/tarotCards';
 import { readers, type Reader } from '@/data/readers';
@@ -166,6 +165,7 @@ export default function App() {
 
   const detailAdTimerRef = useRef<number | null>(null);
   const sajuAdTimerRef = useRef<number | null>(null);
+  const autoSubmittedPickRef = useRef(false);
 
   const apiKey = 'server-managed';
 
@@ -190,7 +190,6 @@ export default function App() {
     };
   }, [clearDetailAdTimer, clearSajuAdTimer]);
 
-  // 광고 종료 + 사주 API 응답 완료 시 사주풀이 결과 화면으로 이동
   useEffect(() => {
     if (sajuAdFinished && sajuResult && !isSajuApiLoading) {
       setIsSajuAdPlaying(false);
@@ -272,6 +271,7 @@ export default function App() {
   const goHome = useCallback(() => {
     clearDetailAdTimer();
     clearSajuAdTimer();
+    autoSubmittedPickRef.current = false;
     setStage('question');
     setQuestion('');
     setDeck([]);
@@ -308,6 +308,7 @@ export default function App() {
     }
     clearDetailAdTimer();
     clearSajuAdTimer();
+    autoSubmittedPickRef.current = false;
     setStage('shuffle');
     setDeck(pickRandomCards(TOTAL_SHOWN));
     setPicked([]);
@@ -348,50 +349,83 @@ export default function App() {
     });
   };
 
+  const showReading = useCallback(
+    async (explicitPicked?: number[]) => {
+      const targetIndices = explicitPicked ?? picked;
+      if (targetIndices.length < MAX_PICKS || revealingIndex !== null) return;
+
+      const drawn = targetIndices
+        .slice(0, MAX_PICKS)
+        .map((cardIdx) => deck[cardIdx])
+        .filter((item): item is DrawnCard => Boolean(item && item.card));
+
+      if (drawn.length < MAX_PICKS) return;
+
+      clearDetailAdTimer();
+      clearSajuAdTimer();
+      setStage('loading');
+      setError('');
+      setIsAdPlaying(false);
+      setAdSecondsLeft(AD_DURATION_SEC);
+      setIsFullReadingOpen(false);
+      setShowSajuAdPrompt(false);
+      setIsSajuAdPlaying(false);
+      setSajuAdFinished(false);
+
+      try {
+        const saju = buildSajuPayload();
+
+        const responseData = await (getTarotReading as unknown as (
+          params: Record<string, unknown>,
+          key: string
+        ) => Promise<unknown>)(
+          {
+            question: question.trim(),
+            cards: drawn,
+            saju,
+            reader,
+          },
+          apiKey
+        );
+
+        setFortuneResult(parseFortunePayload(responseData));
+        setStage('result');
+      } catch (err) {
+        autoSubmittedPickRef.current = false;
+        setError(err instanceof Error ? err.message : '알 수 없는 오류가 발생했어요.');
+        setStage('select');
+      }
+    },
+    [
+      picked,
+      revealingIndex,
+      deck,
+      clearDetailAdTimer,
+      clearSajuAdTimer,
+      buildSajuPayload,
+      question,
+      reader,
+    ]
+  );
+
+  // 카드 3장 선택이 완료되면 별도 해석보기 버튼 없이 바로 다음 단계(loading -> result)로 이동
   const handlePopupClick = () => {
     if (revealFlipped && revealingIndex !== null) {
       const targetIdx = revealingIndex;
       setRevealingIndex(null);
       setRevealFlipped(false);
-      setPicked((prev) => (prev.includes(targetIdx) ? prev : [...prev, targetIdx]));
-    }
-  };
 
-  const showReading = async () => {
-    if (picked.length < MAX_PICKS || revealingIndex !== null) return;
-    clearDetailAdTimer();
-    clearSajuAdTimer();
-    setStage('loading');
-    setError('');
-    setIsAdPlaying(false);
-    setAdSecondsLeft(AD_DURATION_SEC);
-    setIsFullReadingOpen(false);
-    setShowSajuAdPrompt(false);
-    setIsSajuAdPlaying(false);
-    setSajuAdFinished(false);
-
-    try {
-      const drawn = revealedCards.map(({ card, reversed }) => ({ card, reversed }));
-      const saju = buildSajuPayload();
-
-      const responseData = await (getTarotReading as unknown as (
-        params: Record<string, unknown>,
-        key: string
-      ) => Promise<unknown>)(
-        {
-          question: question.trim(),
-          cards: drawn,
-          saju,
-          reader,
-        },
-        apiKey
-      );
-
-      setFortuneResult(parseFortunePayload(responseData));
-      setStage('result');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '알 수 없는 오류가 발생했어요.');
-      setStage('select');
+      setPicked((prev) => {
+        if (prev.includes(targetIdx)) return prev;
+        const nextPicked = [...prev, targetIdx];
+        if (nextPicked.length >= MAX_PICKS && !autoSubmittedPickRef.current) {
+          autoSubmittedPickRef.current = true;
+          window.setTimeout(() => {
+            void showReading(nextPicked);
+          }, 120);
+        }
+        return nextPicked;
+      });
     }
   };
 
@@ -415,14 +449,12 @@ export default function App() {
     }, 1000);
   };
 
-  // 결과 화면에서 '사주풀이' 버튼 클릭 시 15초 광고 안내 및 진행하기 버튼 노출
   const handleClickSajuButton = () => {
     if (isSajuAdPlaying) return;
     setError('');
     setShowSajuAdPrompt((prev) => !prev);
   };
 
-  // 안내창에서 '진행하기' 클릭 시 사주 풀이 API 호출 + 15초 광고 재생
   const handleProceedSajuWithAd = async () => {
     const saju = buildSajuPayload();
     if (!saju) {
@@ -447,7 +479,6 @@ export default function App() {
       });
     }, 1000);
 
-    // 이미 같은 사주로 받아둔 정밀 사주 풀이가 있으면 재호출 생략
     if (sajuResult) {
       return;
     }
@@ -786,16 +817,18 @@ export default function App() {
           </section>
         )}
 
-        {/* 2단계: 카드 선택 */}
+        {/* 2단계: 모바일에서도 터치하기 쉬운 세로 스크롤 그리드 카드 선택 */}
         {stage === 'select' && (
-          <section className="flex flex-col gap-3 w-full pt-2 animate-fade-in-up">
-            <div className="shrink-0">
+          <section className="flex flex-col gap-4 w-full pt-2 animate-fade-in-up">
+            <div>
               {selectHeader(
                 `${reader.name}가 세 장의 카드를 기다립니다`,
-                <p>선택한 3장의 카드가 순서대로 놓입니다</p>
+                <p>
+                  원하는 카드를 눌러 선택하세요 ({picked.length}/{MAX_PICKS}장 선택됨 · 세 번째 카드 확인 시 자동 풀이)
+                </p>
               )}
 
-              <div className="mt-2 grid grid-cols-3 gap-2.5">
+              <div className="mt-2.5 grid grid-cols-3 gap-2.5">
                 {SLOT_LABELS.map((slotName, i) => {
                   const selectedIdx = picked[i];
                   const selectedDrawn =
@@ -844,34 +877,58 @@ export default function App() {
               </div>
             </div>
 
-            <div className="w-full">
-              <FanSpread
-                deck={deck}
-                picked={picked}
-                disabled={revealingIndex !== null}
-                onPick={pickCard}
-              />
-            </div>
+            {error && (
+              <div className="flex items-start gap-2 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
 
-            <div className="shrink-0">
-              {error && (
-                <div className="mb-2 flex items-start gap-2 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
-                  <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
-                  <span>{error}</span>
-                </div>
-              )}
+            {/* 세로 스크롤 그리드: 모바일에서 겹치지 않고 개별 카드를 명확하게 선택 */}
+            <div className="rounded-2xl gold-border bg-night-900/65 backdrop-blur-sm p-3">
+              <div className="flex items-center justify-between mb-2.5 px-0.5">
+                <span className="text-xs font-serif text-gold-300">
+                  카드 덱 ({TOTAL_SHOWN}장)
+                </span>
+                <span className="text-[11px] text-mystic-300/65">
+                  아래로 스크롤하며 선택
+                </span>
+              </div>
 
-              <button
-                type="button"
-                onClick={showReading}
-                disabled={picked.length < MAX_PICKS || revealingIndex !== null}
-                className="w-full flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold bg-gradient-to-r from-gold-500 to-gold-400 text-night-950 shadow-lg shadow-gold-500/20 disabled:opacity-40 disabled:shadow-none hover:brightness-110 transition-all active:scale-[0.98]"
-              >
-                <Sparkles className="w-4 h-4" />
-                {picked.length < MAX_PICKS
-                  ? `카드 ${picked.length}/${MAX_PICKS}장 선택됨`
-                  : `${reader.name}의 해석 보기`}
-              </button>
+              <div className="grid grid-cols-4 sm:grid-cols-5 gap-2.5 max-h-[58vh] overflow-y-auto pr-1 pb-1">
+                {deck.map((item, idx) => {
+                  const pickedOrder = picked.indexOf(idx);
+                  const isPicked = pickedOrder !== -1;
+                  const isDisabled =
+                    revealingIndex !== null || (!isPicked && picked.length >= MAX_PICKS);
+
+                  return (
+                    <button
+                      key={`${item.card.id}-${idx}`}
+                      type="button"
+                      disabled={isDisabled || isPicked}
+                      onClick={() => pickCard(idx)}
+                      aria-label={`${idx + 1}번째 카드 선택`}
+                      className={`group relative aspect-[270/450] rounded-xl overflow-hidden border transition-all focus:outline-none ${
+                        isPicked
+                          ? 'border-gold-400 opacity-45 scale-95 ring-2 ring-gold-400/60'
+                          : isDisabled
+                            ? 'border-gold-500/20 opacity-50'
+                            : 'border-gold-500/40 hover:border-gold-300 hover:-translate-y-0.5 active:scale-95 shadow-md'
+                      }`}
+                    >
+                      <img
+                        src="/images/card-back.png"
+                        alt={`타로 카드 ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute bottom-1 right-1 rounded bg-night-950/80 px-1.5 py-0.5 text-[10px] font-mono text-gold-200">
+                        {isPicked ? `${pickedOrder + 1}번` : idx + 1}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </section>
         )}
@@ -918,7 +975,9 @@ export default function App() {
                   </div>
 
                   <p className="text-xs text-gold-400 animate-pulse pt-1 font-serif font-bold">
-                    ✨ 화면을 터치해주세요 ✨
+                    {picked.length + 1 >= MAX_PICKS
+                      ? '✨ 터치하면 바로 풀이가 시작됩니다 ✨'
+                      : '✨ 화면을 터치해주세요 ✨'}
                   </p>
                 </div>
               ) : (
@@ -1040,7 +1099,7 @@ export default function App() {
             {showSajuAdPrompt && (
               <div className="rounded-2xl gold-border bg-night-900/90 backdrop-blur-sm p-4 text-center space-y-3">
                 <p className="text-xs sm:text-sm text-gold-100 font-serif leading-relaxed">
-                  사주 풀이를 진행하는 동안 15초 광고가 노출됩니다 사주 풀이를 확인하시겠습니까?
+                  클릭시 사주 풀이를 진행하는 동안 15초 광고가 노출됩니다 사주 풀이를 확인하시겠습니까?
                 </p>
 
                 {!isSajuAdPlaying ? (
