@@ -153,7 +153,7 @@ function parseFortunePayload(raw: unknown): StructuredFortuneResult {
   }
 
   return {
-    hook_text: '핵심 조건과 현재 국면의 균형을 먼저 확인해야 할 시점입니다.',
+    hook_text: '현재 국면의 핵심 조건과 흐름을 차분히 짚어볼 시점입니다. 이어지는 풀이에서 중요한 변수를 확인해 보세요.',
     full_reading: {
       inner_conflict: '',
       flow_and_warning: '',
@@ -434,7 +434,7 @@ export default function App() {
       inner_conflict ? `[타고난 사주 기질과 원국 구조]\n${inner_conflict}` : '',
       flow_and_warning ? `[인생 대운·세운 흐름과 주의점]\n${flow_and_warning}` : '',
       action_advice ? `[기질을 살리는 현실적 대처]\n${action_advice}` : '',
-      today_fortune_fact ? `[질문 중심 핵심 사주]\n${today_fortune_fact}` : '',
+      today_fortune_fact ? `[오늘의 운세]\n${today_fortune_fact}` : '',
     ]
       .filter(Boolean)
       .join('\n\n');
@@ -1486,7 +1486,7 @@ export default function App() {
                 {sajuResult.full_reading.today_fortune_fact && (
                   <div className="pt-3 border-t border-gold-500/25">
                     <h3 className="text-xs font-serif font-bold text-gold-400 mb-1">
-                      오늘의 운세 (질문 핵심 사주)
+                      오늘의 운세
                     </h3>
                     <p className="text-xs sm:text-sm text-gold-100/95 leading-[1.7] font-serif whitespace-pre-wrap">
                       {sajuResult.full_reading.today_fortune_fact}
