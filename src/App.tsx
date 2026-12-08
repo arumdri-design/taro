@@ -1018,20 +1018,37 @@ export default function App() {
               </p>
             </div>
 
-            <div className="flex justify-center gap-3 mb-2">
-              {revealedCards.map((drawn, i) => (
-                <div key={i} className="w-24 sm:w-28 aspect-[270/450] relative">
-                  <TarotCardView
-                    card={drawn.card}
-                    reversed={drawn.reversed}
-                    revealed
-                    label={drawn.position}
-                    index={i}
-                    fit="cover"
-                  />
-                </div>
-              ))}
-            </div>
+            {!isFullReadingOpen ? (
+              <div className="grid grid-cols-3 gap-2 w-full mb-2">
+                {revealedCards.map((drawn, i) => (
+                  <div key={i} className="w-full aspect-[270/450] relative">
+                    <TarotCardView
+                      card={drawn.card}
+                      reversed={drawn.reversed}
+                      revealed
+                      label={drawn.position}
+                      index={i}
+                      fit="cover"
+                    />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="flex justify-center gap-3 mb-2">
+                {revealedCards.map((drawn, i) => (
+                  <div key={i} className="w-24 sm:w-28 aspect-[270/450] relative">
+                    <TarotCardView
+                      card={drawn.card}
+                      reversed={drawn.reversed}
+                      revealed
+                      label={drawn.position}
+                      index={i}
+                      fit="cover"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
 
             {fortuneResult?.hook_text && (
               <article className="rounded-2xl gold-border bg-night-900/85 backdrop-blur-sm p-4 sm:p-5">
@@ -1044,9 +1061,9 @@ export default function App() {
 
             {/* 상세풀이 전용 15초 광고 */}
             {!isFullReadingOpen ? (
-              <div className="rounded-2xl gold-border bg-night-900/70 backdrop-blur-sm p-4 text-center space-y-3">
-                <p className="text-xs text-mystic-300/85 leading-relaxed">
-                  상세풀이(내면 갈등·기질 충돌, 상황 흐름·경고, 현실적 대처)는 15초 광고 시청 후 열립니다.
+              <div className="rounded-2xl gold-border bg-night-900/70 backdrop-blur-sm p-4 sm:p-5 text-center space-y-4">
+                <p className="text-sm sm:text-base text-gold-100 font-serif leading-relaxed whitespace-pre-line">
+                  {'상세 풀이를 진행하는 동안 15초 광고가 노출됩니다.\n상세 풀이를 확인하시겠습니까?'}
                 </p>
                 {!isAdPlaying ? (
                   <button
@@ -1054,7 +1071,7 @@ export default function App() {
                     onClick={handleOpenFullReadingWithAd}
                     className="w-full rounded-xl py-3 text-xs sm:text-sm font-bold bg-gradient-to-r from-gold-500 to-gold-400 text-night-950 shadow-lg shadow-gold-500/20 hover:brightness-110 transition-all"
                   >
-                    15초 광고 보고 상세풀이 보기
+                    상세풀이 보기
                   </button>
                 ) : (
                   <div className="w-full rounded-xl border border-gold-400/50 bg-night-800 py-3 text-xs font-bold text-gold-300">
@@ -1064,115 +1081,117 @@ export default function App() {
               </div>
             ) : (
               fortuneResult && (
-                <article className="rounded-2xl gold-border bg-night-900/70 backdrop-blur-sm p-5 sm:p-6 space-y-5">
-                  <div>
-                    <h3 className="text-xs font-serif font-bold text-gold-300 mb-1.5">
-                      내면 갈등과 기질·카드 충돌
-                    </h3>
-                    <p className="text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
-                      {fortuneResult.full_reading.inner_conflict}
-                    </p>
-                  </div>
+                <>
+                  <article className="rounded-2xl gold-border bg-night-900/70 backdrop-blur-sm p-5 sm:p-6 space-y-5">
+                    <div>
+                      <h3 className="text-xs font-serif font-bold text-gold-300 mb-1.5">
+                        내면 갈등과 기질·카드 충돌
+                      </h3>
+                      <p className="text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
+                        {fortuneResult.full_reading.inner_conflict}
+                      </p>
+                    </div>
 
-                  <div>
-                    <h3 className="text-xs font-serif font-bold text-gold-300 mb-1.5">
-                      상황 흐름과 현실적 경고
-                    </h3>
-                    <p className="text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
-                      {fortuneResult.full_reading.flow_and_warning}
-                    </p>
-                  </div>
+                    <div>
+                      <h3 className="text-xs font-serif font-bold text-gold-300 mb-1.5">
+                        상황 흐름과 현실적 경고
+                      </h3>
+                      <p className="text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
+                        {fortuneResult.full_reading.flow_and_warning}
+                      </p>
+                    </div>
 
-                  <div>
-                    <h3 className="text-xs font-serif font-bold text-gold-300 mb-1.5">
-                      지금 당장 취할 현실적 대처
-                    </h3>
-                    <p className="text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
-                      {fortuneResult.full_reading.action_advice}
-                    </p>
+                    <div>
+                      <h3 className="text-xs font-serif font-bold text-gold-300 mb-1.5">
+                        지금 당장 취할 현실적 대처
+                      </h3>
+                      <p className="text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
+                        {fortuneResult.full_reading.action_advice}
+                      </p>
+                    </div>
+                  </article>
+
+                  {/* 사주풀이 15초 광고 안내 및 진행하기 영역 */}
+                  {showSajuAdPrompt && (
+                    <div className="rounded-2xl gold-border bg-night-900/90 backdrop-blur-sm p-4 text-center space-y-3">
+                      <p className="text-xs sm:text-sm text-gold-100 font-serif leading-relaxed">
+                        사주 풀이를 진행하는 동안 15초 광고가 노출됩니다 사주 풀이를 확인하시겠습니까?
+                      </p>
+
+                      {!isSajuAdPlaying ? (
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setShowSajuAdPrompt(false)}
+                            className="rounded-xl py-2.5 text-xs font-bold border border-gold-500/35 bg-night-800 text-mystic-300 hover:bg-night-700 transition-all"
+                          >
+                            취소
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleProceedSajuWithAd}
+                            className="rounded-xl py-2.5 text-xs font-bold bg-gradient-to-r from-gold-500 to-gold-400 text-night-950 shadow-lg hover:brightness-110 transition-all"
+                          >
+                            진행하기
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="w-full rounded-xl border border-gold-400/50 bg-night-800 py-3 text-xs font-bold text-gold-300">
+                          {sajuAdSecondsLeft > 0
+                            ? `사주 풀이 진행 중... 15초 광고 노출 (${sajuAdSecondsLeft}초)`
+                            : '사주 풀이 결과를 마무리하는 중입니다...'}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {error && (
+                    <div className="flex items-start gap-2 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                      <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+                      <span>{error}</span>
+                    </div>
+                  )}
+
+                  {/* 결과복사 - 사주풀이 - 새로운 질문하기 */}
+                  <div className="grid grid-cols-3 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={copyResult}
+                      className="flex items-center justify-center gap-1 rounded-xl py-3 text-xs font-bold border border-gold-500/40 bg-night-800 text-gold-300 hover:bg-gold-500/10 transition-all"
+                    >
+                      {copied ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 shrink-0" />
+                          복사완료
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5 shrink-0" />
+                          결과복사
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleClickSajuButton}
+                      className="flex items-center justify-center gap-1 rounded-xl py-3 text-xs font-bold border border-gold-400/60 bg-gold-500/15 text-gold-200 hover:bg-gold-500/25 transition-all"
+                    >
+                      <CalendarIcon className="w-3.5 h-3.5 shrink-0" />
+                      사주풀이
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={goHome}
+                      className="flex items-center justify-center rounded-xl py-3 text-xs font-bold bg-gradient-to-r from-gold-500 to-gold-400 text-night-950 shadow-lg hover:brightness-110 transition-all"
+                    >
+                      새로운 질문하기
+                    </button>
                   </div>
-                </article>
+                </>
               )
             )}
-
-            {/* 사주풀이 15초 광고 안내 및 진행하기 영역 */}
-            {showSajuAdPrompt && (
-              <div className="rounded-2xl gold-border bg-night-900/90 backdrop-blur-sm p-4 text-center space-y-3">
-                <p className="text-xs sm:text-sm text-gold-100 font-serif leading-relaxed">
-                  클릭시 사주 풀이를 진행하는 동안 15초 광고가 노출됩니다 사주 풀이를 확인하시겠습니까?
-                </p>
-
-                {!isSajuAdPlaying ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowSajuAdPrompt(false)}
-                      className="rounded-xl py-2.5 text-xs font-bold border border-gold-500/35 bg-night-800 text-mystic-300 hover:bg-night-700 transition-all"
-                    >
-                      취소
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleProceedSajuWithAd}
-                      className="rounded-xl py-2.5 text-xs font-bold bg-gradient-to-r from-gold-500 to-gold-400 text-night-950 shadow-lg hover:brightness-110 transition-all"
-                    >
-                      진행하기
-                    </button>
-                  </div>
-                ) : (
-                  <div className="w-full rounded-xl border border-gold-400/50 bg-night-800 py-3 text-xs font-bold text-gold-300">
-                    {sajuAdSecondsLeft > 0
-                      ? `사주 풀이 진행 중... 15초 광고 노출 (${sajuAdSecondsLeft}초)`
-                      : '사주 풀이 결과를 마무리하는 중입니다...'}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {error && (
-              <div className="flex items-start gap-2 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
-                <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
-                <span>{error}</span>
-              </div>
-            )}
-
-            {/* 결과복사 - 사주풀이 - 새로운 질문하기 */}
-            <div className="grid grid-cols-3 gap-2 pt-1">
-              <button
-                type="button"
-                onClick={copyResult}
-                className="flex items-center justify-center gap-1 rounded-xl py-3 text-xs font-bold border border-gold-500/40 bg-night-800 text-gold-300 hover:bg-gold-500/10 transition-all"
-              >
-                {copied ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 shrink-0" />
-                    복사완료
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5 shrink-0" />
-                    결과복사
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleClickSajuButton}
-                className="flex items-center justify-center gap-1 rounded-xl py-3 text-xs font-bold border border-gold-400/60 bg-gold-500/15 text-gold-200 hover:bg-gold-500/25 transition-all"
-              >
-                <CalendarIcon className="w-3.5 h-3.5 shrink-0" />
-                사주풀이
-              </button>
-
-              <button
-                type="button"
-                onClick={goHome}
-                className="flex items-center justify-center rounded-xl py-3 text-xs font-bold bg-gradient-to-r from-gold-500 to-gold-400 text-night-950 shadow-lg hover:brightness-110 transition-all"
-              >
-                새로운 질문하기
-              </button>
-            </div>
           </section>
         )}
 
