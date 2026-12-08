@@ -1,848 +1,292 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import {
-  Moon,
-  Sparkles,
-  Copy,
-  AlertTriangle,
-  Volume2,
-  VolumeX,
-  Calendar as CalendarIcon,
-  User,
-  Check,
-} from 'lucide-react';
-import Starfield from '@/components/Starfield';
-import TarotCardView from '@/components/TarotCardView';
-import FanSpread from '@/components/FanSpread';
-import useAmbientBgm from '@/hooks/useAmbientBgm';
-import { tarotCards, type TarotCard } from '@/data/tarotCards';
-import { readers, type Reader } from '@/data/readers';
-import { getTarotReading, getSajuReading, type DrawnCard } from '@/services/gemini';
-import type { SajuInput, SajuGender, SajuCalendar } from '@/data/sajuTypes';
+import React, { useEffect, useState } from 'react';
+import { FortuneReadingData } from '../services/fortuneClient';
 
-type Stage =
-  | 'question'
-  | 'shuffle'
-  | 'select'
-  | 'loading'
-  | 'result'
-  | 'saju-input'
-  | 'saju-loading'
-  | 'saju-result';
-
-const SLOT_LABELS = ['첫 번째 카드', '두 번째 카드', '세 번째 카드'] as const;
-const MAX_PICKS = 3;
-const TOTAL_SHOWN = Math.min(78, tarotCards.length);
-
-function pickRandomCards(count: number): DrawnCard[] {
-  const pool = [...tarotCards];
-  const picked: DrawnCard[] = [];
-  const limit = Math.min(count, pool.length);
-
-  for (let i = 0; i < limit; i++) {
-    const idx = Math.floor(Math.random() * pool.length);
-    const card = pool.splice(idx, 1)[0];
-    if (card) {
-      picked.push({ card, reversed: Math.random() < 0.4 });
-    }
-  }
-  return picked;
+export interface SajuFormInput {
+  name: string;
+  gender: 'male' | 'female';
+  calendar: 'solar' | 'lunar';
+  birthYear: string;
+  birthMonth: string;
+  birthDay: string;
+  birthHour: string; // '0'~'23' 또는 ''(모름/미입력)
 }
 
-function getCardBriefInfo(card: TarotCard | undefined, reversed: boolean) {
-  if (!card) {
-    return {
-      keywords: '',
-      meaning: '새로운 흐름과 내면의 신호가 교차하는 시점입니다.',
-    };
-  }
-  const directionData = reversed ? card.reversed : card.upright;
-  const rawKeywords = directionData?.keywords ?? [];
-  const keywords = Array.isArray(rawKeywords)
-    ? rawKeywords.slice(0, 3).join(' · ')
-    : '';
-  const meaning =
-    directionData?.meaning ||
-    '새로운 흐름과 내면의 신호가 교차하는 시점입니다.';
-
-  return { keywords, meaning };
+export interface TarotCardPayload {
+  id: string;
+  nameKo: string;
+  nameEn?: string;
+  reversed?: boolean;
+  meaning?: string;
+  card?: {
+    nameKo?: string;
+    nameEn?: string;
+    upright?: { meaning?: string };
+    reversed?: { meaning?: string };
+  };
 }
 
-export default function App() {
-  const [stage, setStage] = useState<Stage>('question');
-  const [question, setQuestion] = useState('');
+interface SajuTarotInputFormProps {
+  selectedCards: TarotCardPayload[];
+  isSubmitting: boolean;
+  onSubmitReading: (data: {
+    saju: SajuFormInput;
+    question: string;
+    cards: TarotCardPayload[];
+  }) => Promise<void> | void;
+  readingData: FortuneReadingData | null;
+}
 
-  // 사주 입력 상태
-  const [sajuName, setSajuName] = useState('');
-  const [sajuGender, setSajuGender] = useState<SajuGender>('male');
-  const [sajuCalendar, setSajuCalendar] = useState<SajuCalendar>('solar');
-  const [sajuYear, setSajuYear] = useState('1995');
-  const [sajuMonth, setSajuMonth] = useState('5');
-  const [sajuDay, setSajuDay] = useState('15');
-  const [sajuHour, setSajuHour] = useState('모름');
+const SAJU_STORAGE_KEY = 'saved_saju_input_v1';
 
-  const [deck, setDeck] = useState<DrawnCard[]>([]);
-  const [picked, setPicked] = useState<number[]>([]);
-  const [revealingIndex, setRevealingIndex] = useState<number | null>(null);
-  const [revealFlipped, setRevealFlipped] = useState(false);
-  const [reading, setReading] = useState('');
-  const [error, setError] = useState('');
-  const [copied, setCopied] = useState(false);
-  const [reader, setReader] = useState<Reader>(readers[0]);
-  const bgm = useAmbientBgm();
+const DEFAULT_SAJU: SajuFormInput = {
+  name: '',
+  gender: 'female',
+  calendar: 'solar',
+  birthYear: '',
+  birthMonth: '',
+  birthDay: '',
+  birthHour: '',
+};
 
-  const apiKey = 'server-managed';
-
-  const revealedCards = useMemo(
-    () =>
-      picked
-        .map((cardIdx, posIdx) => {
-          const drawn = deck[cardIdx];
-          if (!drawn || !drawn.card) return null;
-          return {
-            ...drawn,
-            position: SLOT_LABELS[posIdx] ?? `${posIdx + 1}번째 카드`,
-          };
-        })
-        .filter((item): item is DrawnCard & { position: string } => Boolean(item)),
-    [deck, picked]
-  );
-
-  const revealingItem = useMemo(() => {
-    if (revealingIndex === null) return null;
-    const drawn = deck[revealingIndex];
-    if (!drawn || !drawn.card) return null;
-    const brief = getCardBriefInfo(drawn.card, drawn.reversed);
-    return {
-      ...drawn,
-      position: SLOT_LABELS[picked.length] ?? `${picked.length + 1}번째 카드`,
-      keywords: brief.keywords,
-      meaning: brief.meaning,
-    };
-  }, [revealingIndex, deck, picked.length]);
-
-  const goHome = useCallback(() => {
-    setStage('question');
-    setQuestion('');
-    setDeck([]);
-    setPicked([]);
-    setRevealingIndex(null);
-    setRevealFlipped(false);
-    setReading('');
-    setError('');
-  }, []);
-
-  const beginShuffle = useCallback(() => {
-    if (!question.trim()) return;
+export const SajuTarotInputForm: React.FC<SajuTarotInputFormProps> = ({
+  selectedCards,
+  isSubmitting,
+  onSubmitReading,
+  readingData,
+}) => {
+  const [saju, setSaju] = useState<SajuFormInput>(() => {
     try {
-      bgm.start();
+      const saved = window.localStorage.getItem(SAJU_STORAGE_KEY);
+      if (saved) {
+        return { ...DEFAULT_SAJU, ...JSON.parse(saved) };
+      }
+    } catch {
+      // 저장소 접근 불가 시 기본값 사용
+    }
+    return DEFAULT_SAJU;
+  });
+
+  const [question, setQuestion] = useState('');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SAJU_STORAGE_KEY, JSON.stringify(saju));
     } catch {
       // 무시
     }
-    setStage('shuffle');
-    setDeck(pickRandomCards(TOTAL_SHOWN));
-    setPicked([]);
-    setRevealingIndex(null);
-    setRevealFlipped(false);
-    setReading('');
-    setError('');
-    setTimeout(() => setStage('select'), 1600);
-  }, [question, bgm]);
+  }, [saju]);
 
-  const submitSaju = async () => {
-    const y = parseInt(sajuYear, 10);
-    const m = parseInt(sajuMonth, 10);
-    const d = parseInt(sajuDay, 10);
-    if (!y || !m || !d) {
-      setError('올바른 생년월일을 입력해 주세요.');
-      return;
-    }
-
-    setStage('saju-loading');
-    setError('');
-
-    const input: SajuInput = {
-      name: sajuName.trim() || '내담자',
-      gender: sajuGender,
-      calendar: sajuCalendar,
-      birthYear: y,
-      birthMonth: m,
-      birthDay: d,
-      birthHour: sajuHour === '모름' ? undefined : parseInt(sajuHour, 10),
-    };
-
-    try {
-      const text = await getSajuReading(input, reader, apiKey);
-      setReading(text);
-      setStage('saju-result');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '알 수 없는 오류가 발생했어요.');
-      setStage('saju-input');
-    }
+  const updateSajuField = <K extends keyof SajuFormInput>(
+    field: K,
+    value: SajuFormInput[K]
+  ) => {
+    setSaju((prev) => ({ ...prev, [field]: value }));
   };
 
-  const pickCard = (index: number) => {
-    if (
-      stage !== 'select' ||
-      revealingIndex !== null ||
-      picked.includes(index) ||
-      picked.length >= MAX_PICKS ||
-      !deck[index]
-    ) {
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+
+    if (!saju.birthYear || !saju.birthMonth || !saju.birthDay) {
+      setErrorMsg('사주 기반 풀이를 위해 생년월일(연·월·일)을 입력해 주세요.');
       return;
     }
 
-    setRevealFlipped(false);
-    setRevealingIndex(index);
+    if (!question.trim()) {
+      setErrorMsg('타로로 물어볼 질문이나 현재 고민을 입력해 주세요.');
+      return;
+    }
 
-    requestAnimationFrame(() => {
-      setTimeout(() => {
-        setRevealFlipped(true);
-      }, 100);
+    if (!selectedCards || selectedCards.length === 0) {
+      setErrorMsg('먼저 타로 카드를 선택해 주세요.');
+      return;
+    }
+
+    await onSubmitReading({
+      saju,
+      question: question.trim(),
+      cards: selectedCards,
     });
   };
 
-  const handlePopupClick = () => {
-    if (revealFlipped && revealingIndex !== null) {
-      const targetIdx = revealingIndex;
-      setRevealingIndex(null);
-      setRevealFlipped(false);
-      setPicked((prev) => (prev.includes(targetIdx) ? prev : [...prev, targetIdx]));
-    }
-  };
-
-  const showReading = async () => {
-    if (picked.length < MAX_PICKS || revealingIndex !== null) return;
-    setStage('loading');
-    setError('');
-    try {
-      const drawn = revealedCards.map(({ card, reversed }) => ({ card, reversed }));
-      const text = await getTarotReading(
-        { question: question.trim(), cards: drawn, reader },
-        apiKey
-      );
-      setReading(text);
-      setStage('result');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '알 수 없는 오류가 발생했어요.');
-      setStage('select');
-    }
-  };
-
-  const copyResult = async () => {
-    const payload = `[밤하늘 타로 상담 - ${reader.name} 점술가]\n고민: ${question}\n카드: ${revealedCards
-      .map((c) => `${c.position} - ${c.card.nameKo}(${c.reversed ? '역방향' : '정방향'})`)
-      .join(', ')}\n\n${reading}`;
-
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(payload);
-      } else {
-        const textarea = document.createElement('textarea');
-        textarea.value = payload;
-        textarea.style.position = 'fixed';
-        textarea.style.opacity = '0';
-        document.body.appendChild(textarea);
-        textarea.select();
-        document.execCommand('copy');
-        document.body.removeChild(textarea);
-      }
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setError('복사에 실패했어요. 텍스트를 직접 선택해 주세요.');
-    }
-  };
-
-  const selectHeader = (title: string, subtitle?: React.ReactNode) => (
-    <div className="flex flex-col items-center text-center mb-1 animate-fade-in">
-      <div className="w-12 h-12 rounded-full overflow-hidden border border-gold-400/60 shadow-md mb-1.5 mx-auto">
-        <img src={reader.image} alt={reader.name} className="w-full h-full object-cover" />
-      </div>
-      <p className="text-[11px] text-gold-400 font-serif tracking-widest">{reader.nameEn}</p>
-      <h2 className="font-serif text-base sm:text-xl font-bold text-gold-200 mt-0.5">{title}</h2>
-      {subtitle && <div className="mt-0.5 text-xs text-mystic-300/80">{subtitle}</div>}
-    </div>
-  );
-
   return (
-    <div className="starfield-bg min-h-screen min-h-dvh text-mystic-300 font-sans relative overflow-x-hidden flex flex-col">
-      <Starfield />
-
-      {/* 헤더 */}
-      <header className="relative z-10 flex items-center justify-between px-4 pt-3 sm:px-6 sm:pt-5 w-full max-w-lg mx-auto shrink-0">
-        <div className="flex items-center gap-2 cursor-pointer" onClick={goHome}>
-          <Moon className="w-5 h-5 text-gold-400" />
-          <span className="font-serif font-bold text-gold-200 text-sm sm:text-base">
-            밤하늘 타로 상담소
+    <form onSubmit={handleSubmit} className="space-y-5">
+      {/* 1. 사주 풀이 입력란 (타로 질문 입력란 위쪽 배치) */}
+      <section className="rounded-2xl border border-neutral-200 bg-neutral-50 p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-bold text-neutral-900">
+            사주 정보 입력 (해석 기준)
+          </h2>
+          <span className="text-xs text-neutral-500">
+            타고난 기질 위에 타로 흐름을 읽습니다
           </span>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              try {
-                bgm.toggle();
-              } catch {
-                // 무시
-              }
-            }}
-            className="p-2 rounded-full border border-gold-500/30 text-gold-400 hover:bg-gold-500/10 transition-colors"
-            aria-label={bgm.playing ? '배경음악 끄기' : '배경음악 켜기'}
-          >
-            {bgm.playing ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-          </button>
-        </div>
-      </header>
 
-      <main className="relative z-10 w-full max-w-lg mx-auto px-4 sm:px-6 flex-1 pb-10">
-        {/* 1단계: 점술가 선택 + 고민 입력 + 듀얼 버튼 */}
-        {stage === 'question' && (
-          <section className="mt-4 animate-fade-in-up">
-            <div className="relative w-full aspect-square overflow-hidden rounded-2xl border border-gold-500/35 mb-4 shadow-xl shadow-black/40">
-              <img
-                src={reader.image}
-                alt={`${reader.name} 점술가`}
-                className="absolute inset-0 w-full h-full object-cover object-center transition-all duration-300"
-              />
-              <div className="absolute inset-0 bg-gradient-to-b from-transparent via-night-950/20 to-night-950/80" />
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-medium text-neutral-700 mb-1">
+              이름 (선택)
+            </label>
+            <input
+              type="text"
+              value={saju.name}
+              onChange={(e) => updateSajuField('name', e.target.value)}
+              placeholder="예: 홍길동"
+              className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900"
+            />
+          </div>
 
-              <div className="relative z-10 flex flex-col justify-end h-full p-4 text-center">
-                <p className="mb-3 text-xs sm:text-sm text-white leading-relaxed max-w-xs mx-auto drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]">
-                  &ldquo;{reader.greeting}&rdquo;
-                </p>
-
-                <div className="flex items-center justify-center gap-2 pb-1">
-                  {readers.map((r) => (
-                    <button
-                      key={r.id}
-                      type="button"
-                      onClick={() => setReader(r)}
-                      className={`rounded-full px-4 py-1.5 text-xs font-serif font-bold transition-all border backdrop-blur-sm ${
-                        reader.id === r.id
-                          ? 'border-gold-400 bg-gold-500/30 text-white shadow-sm shadow-gold-500/20'
-                          : 'border-white/35 bg-night-950/55 text-white/85 hover:border-gold-400/70 hover:text-white'
-                      }`}
-                    >
-                      {r.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="rounded-2xl gold-border bg-night-900/70 backdrop-blur-sm p-3">
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs text-gold-400 font-serif">
-                  오늘의 고민 및 이름
-                </label>
-                <span className="text-[10px] text-mystic-300/50">{question.length}/500</span>
-              </div>
-              <textarea
-                value={question}
-                onChange={(e) => {
-                  setQuestion(e.target.value);
-                  if (!sajuName && e.target.value.trim()) {
-                    setSajuName(e.target.value.trim().slice(0, 10));
-                  }
-                }}
-                placeholder="예: 요즘 연애운이 궁금해요. 좋은 인연이 있을까요?"
-                rows={2}
-                maxLength={500}
-                className="w-full resize-none rounded-xl bg-night-800 border border-gold-500/25 px-3 py-2 text-xs sm:text-sm text-gold-100 placeholder:text-mystic-300/40 leading-snug focus:outline-none focus:border-gold-400 transition-colors"
-              />
-              <div className="flex items-center justify-between gap-1.5 mt-2 mb-3 overflow-x-auto">
-                {['연애운', '직업운', '재물운', '오늘의 운세'].map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => setQuestion(`${tag}이 궁금해요. 앞으로 어떻게 될까요?`)}
-                    className="flex-1 whitespace-nowrap rounded-full border border-mystic-500/40 bg-mystic-500/10 px-2 py-1 text-[11px] text-mystic-300 hover:border-gold-400 hover:text-gold-300 transition-colors"
-                  >
-                    {tag}
-                  </button>
-                ))}
-              </div>
-
-              {/* 하단 동일 크기 듀얼 버튼 */}
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={beginShuffle}
-                  disabled={!question.trim()}
-                  className="flex items-center justify-center gap-1.5 rounded-xl py-3 text-xs sm:text-sm font-bold bg-gradient-to-r from-gold-500 to-gold-400 text-night-950 shadow-lg shadow-gold-500/20 disabled:opacity-40 disabled:shadow-none hover:brightness-110 transition-all active:scale-[0.98]"
-                >
-                  <Sparkles className="w-4 h-4 shrink-0" />
-                  타로카드로 확인하기
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (question.trim() && !sajuName) setSajuName(question.trim().slice(0, 10));
-                    setStage('saju-input');
-                  }}
-                  className="flex items-center justify-center gap-1.5 rounded-xl py-3 text-xs sm:text-sm font-bold border border-gold-500/50 bg-night-800 text-gold-300 shadow-lg hover:bg-gold-500/10 transition-all active:scale-[0.98]"
-                >
-                  <CalendarIcon className="w-4 h-4 shrink-0" />
-                  사주팔자로 알아보기
-                </button>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {/* 사주 정보 입력 단계 */}
-        {stage === 'saju-input' && (
-          <section className="mt-4 animate-fade-in-up">
-            {selectHeader(
-              `${reader.name}가 사주 명식을 살핍니다`,
-              <p>생년월일과 정보를 입력해 주세요</p>
-            )}
-
-            <div className="mt-4 rounded-2xl gold-border bg-night-900/80 backdrop-blur-sm p-4 space-y-4">
-              <div>
-                <label className="block text-xs text-gold-400 font-serif mb-1">성함 (또는 닉네임)</label>
-                <div className="relative flex items-center">
-                  <User className="absolute left-3 w-4 h-4 text-gold-400/60" />
-                  <input
-                    type="text"
-                    value={sajuName}
-                    onChange={(e) => setSajuName(e.target.value)}
-                    placeholder="이름을 입력하세요"
-                    className="w-full rounded-xl bg-night-800 border border-gold-500/25 pl-9 pr-3 py-2.5 text-xs sm:text-sm text-gold-100 placeholder:text-mystic-300/40 focus:outline-none focus:border-gold-400"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs text-gold-400 font-serif mb-1">성별</label>
-                  <div className="grid grid-cols-2 gap-1.5 bg-night-800 p-1 rounded-xl border border-gold-500/25">
-                    <button
-                      type="button"
-                      onClick={() => setSajuGender('male')}
-                      className={`py-1.5 text-xs font-serif rounded-lg transition-colors ${
-                        sajuGender === 'male' ? 'bg-gold-500 text-night-950 font-bold' : 'text-mystic-300'
-                      }`}
-                    >
-                      남성
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSajuGender('female')}
-                      className={`py-1.5 text-xs font-serif rounded-lg transition-colors ${
-                        sajuGender === 'female' ? 'bg-gold-500 text-night-950 font-bold' : 'text-mystic-300'
-                      }`}
-                    >
-                      여성
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs text-gold-400 font-serif mb-1">양/음력</label>
-                  <div className="grid grid-cols-2 gap-1.5 bg-night-800 p-1 rounded-xl border border-gold-500/25">
-                    <button
-                      type="button"
-                      onClick={() => setSajuCalendar('solar')}
-                      className={`py-1.5 text-xs font-serif rounded-lg transition-colors ${
-                        sajuCalendar === 'solar' ? 'bg-gold-500 text-night-950 font-bold' : 'text-mystic-300'
-                      }`}
-                    >
-                      양력
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSajuCalendar('lunar')}
-                      className={`py-1.5 text-xs font-serif rounded-lg transition-colors ${
-                        sajuCalendar === 'lunar' ? 'bg-gold-500 text-night-950 font-bold' : 'text-mystic-300'
-                      }`}
-                    >
-                      음력
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs text-gold-400 font-serif mb-1">생년월일</label>
-                <div className="grid grid-cols-3 gap-2">
-                  <input
-                    type="number"
-                    value={sajuYear}
-                    onChange={(e) => setSajuYear(e.target.value)}
-                    placeholder="년도"
-                    className="rounded-xl bg-night-800 border border-gold-500/25 px-3 py-2 text-xs text-gold-100 focus:outline-none focus:border-gold-400 text-center"
-                  />
-                  <input
-                    type="number"
-                    value={sajuMonth}
-                    onChange={(e) => setSajuMonth(e.target.value)}
-                    placeholder="월"
-                    className="rounded-xl bg-night-800 border border-gold-500/25 px-3 py-2 text-xs text-gold-100 focus:outline-none focus:border-gold-400 text-center"
-                  />
-                  <input
-                    type="number"
-                    value={sajuDay}
-                    onChange={(e) => setSajuDay(e.target.value)}
-                    placeholder="일"
-                    className="rounded-xl bg-night-800 border border-gold-500/25 px-3 py-2 text-xs text-gold-100 focus:outline-none focus:border-gold-400 text-center"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs text-gold-400 font-serif mb-1">태어난 시간</label>
-                <select
-                  value={sajuHour}
-                  onChange={(e) => setSajuHour(e.target.value)}
-                  className="w-full rounded-xl bg-night-800 border border-gold-500/25 px-3 py-2.5 text-xs text-gold-100 focus:outline-none focus:border-gold-400"
-                >
-                  <option value="모름">시간 모름 (또는 무관)</option>
-                  <option value="0">자시 (23:30 ~ 01:29)</option>
-                  <option value="2">축시 (01:30 ~ 03:29)</option>
-                  <option value="4">인시 (03:30 ~ 05:29)</option>
-                  <option value="6">묘시 (05:30 ~ 07:29)</option>
-                  <option value="8">진시 (07:30 ~ 09:29)</option>
-                  <option value="10">사시 (09:30 ~ 11:29)</option>
-                  <option value="12">오시 (11:30 ~ 13:29)</option>
-                  <option value="14">미시 (13:30 ~ 15:29)</option>
-                  <option value="16">신시 (15:30 ~ 17:29)</option>
-                  <option value="18">유시 (17:30 ~ 19:29)</option>
-                  <option value="20">술시 (19:30 ~ 21:29)</option>
-                  <option value="22">해시 (21:30 ~ 23:29)</option>
-                </select>
-              </div>
-
-              {error && (
-                <div className="flex items-start gap-2 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
-                  <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
-                  <span>{error}</span>
-                </div>
-              )}
-
-              <div className="grid grid-cols-2 gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={goHome}
-                  className="rounded-xl py-3 text-xs font-bold border border-gold-500/40 bg-night-800 text-gold-300 hover:bg-gold-500/10 transition-all"
-                >
-                  돌아가기
-                </button>
-                <button
-                  type="button"
-                  onClick={submitSaju}
-                  disabled={!sajuName.trim()}
-                  className="rounded-xl py-3 text-xs font-bold bg-gradient-to-r from-gold-500 to-gold-400 text-night-950 shadow-lg shadow-gold-500/20 disabled:opacity-40 hover:brightness-110 transition-all"
-                >
-                  사주 풀이 보기
-                </button>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {/* 셔플 중 */}
-        {stage === 'shuffle' && (
-          <section className="mt-20 sm:mt-28 flex flex-col items-center animate-fade-in">
-            <div className="flex gap-2 mb-8">
-              {[0, 1, 2, 3, 4].map((i) => (
-                <div
-                  key={i}
-                  className="w-14 sm:w-16 aspect-[270/450] rounded-lg border border-gold-500/40 bg-night-900 overflow-hidden animate-shuffle"
-                  style={{ animationDelay: `${i * 0.1}s` }}
-                >
-                  <img
-                    src="/images/card-back.png"
-                    alt="카드 뒷면"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-              ))}
-            </div>
-            <p className="font-serif text-gold-300 text-sm animate-pulse">
-              카드를 준비하고 있어요...
-            </p>
-          </section>
-        )}
-
-        {/* 사주 로딩 중 */}
-        {stage === 'saju-loading' && (
-          <section className="mt-20 sm:mt-28 flex flex-col items-center animate-fade-in">
-            <div className="relative w-16 h-16 mb-4">
-              <div className="absolute inset-0 rounded-full border-2 border-gold-500/20" />
-              <div className="absolute inset-0 rounded-full border-t-2 border-gold-400 animate-spin" />
-              <CalendarIcon
-                className="absolute inset-0 m-auto w-7 h-7 text-gold-300 animate-pulse"
-                strokeWidth={1.2}
-              />
-            </div>
-            <p className="font-serif text-gold-300 text-base animate-pulse">
-              사주 명식을 분석하고 있습니다...
-            </p>
-          </section>
-        )}
-
-        {/* 사주 결과 */}
-        {stage === 'saju-result' && (
-          <section className="mt-6 animate-fade-in-up">
-            <div className="text-center mb-6">
-              <h2 className="font-serif text-xl sm:text-2xl font-bold gold-text">
-                {reader.name}가 풀이한 사주 명식
-              </h2>
-              <p className="mt-1.5 text-xs text-mystic-300/70">
-                {sajuName}님의 운세 결과입니다.
-              </p>
-            </div>
-
-            <article className="rounded-2xl gold-border bg-night-900/70 backdrop-blur-sm p-5 sm:p-6 mb-4">
-              <div className="space-y-4 text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
-                {reading}
-              </div>
-            </article>
-
-            <button
-              type="button"
-              onClick={goHome}
-              className="w-full rounded-xl py-3 text-sm font-bold bg-gradient-to-r from-gold-500 to-gold-400 text-night-950 shadow-lg hover:brightness-110 transition-all"
-            >
-              처음으로 돌아가기
-            </button>
-          </section>
-        )}
-
-        {/* 2단계: 카드 선택 */}
-        {stage === 'select' && (
-          <section className="flex flex-col gap-3 w-full pt-2 animate-fade-in-up">
-            <div className="shrink-0">
-              {selectHeader(
-                `${reader.name}가 세 장의 카드를 기다립니다`,
-                <p>선택한 3장의 카드가 순서대로 놓입니다</p>
-              )}
-
-              <div className="mt-2 grid grid-cols-3 gap-2.5">
-                {SLOT_LABELS.map((slotName, i) => {
-                  const selectedIdx = picked[i];
-                  const selectedDrawn =
-                    selectedIdx !== undefined ? deck[selectedIdx] : undefined;
-
-                  return (
-                    <div
-                      key={slotName}
-                      className={`rounded-xl border p-2 flex flex-col items-center justify-between transition-all ${
-                        selectedDrawn
-                          ? 'border-gold-400/80 bg-gold-500/15 text-gold-200 shadow-sm shadow-gold-500/10'
-                          : 'border-dashed border-gold-500/35 bg-night-900/50 text-mystic-300/60'
-                      }`}
-                    >
-                      <span className="text-[10px] font-serif font-bold text-gold-300 mb-1">
-                        {slotName}
-                      </span>
-
-                      {selectedDrawn ? (
-                        <div className="w-12 sm:w-14 aspect-[270/450] relative">
-                          <TarotCardView
-                            card={selectedDrawn.card}
-                            reversed={selectedDrawn.reversed}
-                            revealed
-                            selected
-                            index={i}
-                            fit="cover"
-                          />
-                        </div>
-                      ) : (
-                        <div className="w-12 sm:w-14 aspect-[270/450] rounded-lg border border-gold-500/20 bg-night-950/60 flex items-center justify-center">
-                          <span className="text-[10px] text-mystic-300/40">
-                            {i + 1}번째
-                          </span>
-                        </div>
-                      )}
-
-                      <span className="mt-1 text-[10px] font-medium truncate max-w-full">
-                        {selectedDrawn
-                          ? `${selectedDrawn.card.nameKo} (${selectedDrawn.reversed ? '역' : '정'})`
-                          : '카드 대기'}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="w-full">
-              <FanSpread
-                deck={deck}
-                picked={picked}
-                disabled={revealingIndex !== null}
-                onPick={pickCard}
-              />
-            </div>
-
-            <div className="shrink-0">
-              {error && (
-                <div className="mb-2 flex items-start gap-2 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
-                  <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
-                  <span>{error}</span>
-                </div>
-              )}
-
+          <div>
+            <label className="block text-xs font-medium text-neutral-700 mb-1">
+              성별
+            </label>
+            <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
-                onClick={showReading}
-                disabled={picked.length < MAX_PICKS || revealingIndex !== null}
-                className="w-full flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold bg-gradient-to-r from-gold-500 to-gold-400 text-night-950 shadow-lg shadow-gold-500/20 disabled:opacity-40 disabled:shadow-none hover:brightness-110 transition-all active:scale-[0.98]"
+                onClick={() => updateSajuField('gender', 'female')}
+                className={`rounded-lg border py-2 text-xs font-semibold ${
+                  saju.gender === 'female'
+                    ? 'border-neutral-900 bg-neutral-900 text-white'
+                    : 'border-neutral-300 bg-white text-neutral-700'
+                }`}
               >
-                <Sparkles className="w-4 h-4" />
-                {picked.length < MAX_PICKS
-                  ? `카드 ${picked.length}/${MAX_PICKS}장 선택됨`
-                  : `${reader.name}의 해석 보기`}
+                여성
               </button>
-            </div>
-          </section>
-        )}
-
-        {/* 카드 개별 선택 시 자동 뒤집힘 및 터치 유도 창 */}
-        {revealingIndex !== null && revealingItem && (
-          <div
-            onClick={handlePopupClick}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-night-950/85 backdrop-blur-md p-4 animate-fade-in cursor-pointer"
-          >
-            <div
-              className="w-full max-w-xs rounded-2xl gold-border bg-night-900 p-4 text-center shadow-2xl animate-scale-up"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <p className="text-xs text-gold-400 font-serif mb-0.5">
-                {revealingItem.position}
-              </p>
-              <h3 className="text-base font-bold font-serif text-gold-200 mb-2.5">
-                선택하신 카드
-              </h3>
-
-              <div
-                onClick={handlePopupClick}
-                className="w-[216px] mx-auto mb-3 aspect-[270/450] cursor-pointer shadow-2xl relative"
+              <button
+                type="button"
+                onClick={() => updateSajuField('gender', 'male')}
+                className={`rounded-lg border py-2 text-xs font-semibold ${
+                  saju.gender === 'male'
+                    ? 'border-neutral-900 bg-neutral-900 text-white'
+                    : 'border-neutral-300 bg-white text-neutral-700'
+                }`}
               >
-                <TarotCardView
-                  card={revealingItem.card}
-                  reversed={revealingItem.reversed}
-                  revealed={revealFlipped}
-                  fit="cover"
-                />
-              </div>
-
-              {revealFlipped ? (
-                <div className="space-y-2 animate-fade-in" onClick={handlePopupClick}>
-                  <div>
-                    <p className="text-sm font-serif font-bold text-gold-200">
-                      {revealingItem.card.nameKo}
-                      {revealingItem.reversed ? ' (역방향)' : ' (정방향)'}
-                    </p>
-                    <p className="mt-1 text-xs text-mystic-300/80 leading-relaxed px-1">
-                      {revealingItem.meaning}
-                    </p>
-                  </div>
-
-                  <p className="text-xs text-gold-400 animate-pulse pt-1 font-serif font-bold">
-                    ✨ 화면을 터치해주세요 ✨
-                  </p>
-                </div>
-              ) : (
-                <p className="text-xs text-mystic-300/60 animate-pulse py-2 font-serif">
-                  카드를 확인하는 중...
-                </p>
-              )}
+                남성
+              </button>
             </div>
           </div>
-        )}
+        </div>
 
-        {/* 로딩 */}
-        {stage === 'loading' && (
-          <section className="mt-8 flex flex-col items-center animate-fade-in">
-            <div className="relative w-16 h-16 mb-4">
-              <div className="absolute inset-0 rounded-full border-2 border-gold-500/20" />
-              <div className="absolute inset-0 rounded-full border-t-2 border-gold-400 animate-spin" />
-              <Sparkles
-                className="absolute inset-0 m-auto w-7 h-7 text-gold-300 animate-pulse"
-                strokeWidth={1.2}
-              />
-            </div>
-            <p className="font-serif text-gold-300 text-base animate-pulse">
-              별들의 목소리를 듣고 있습니다...
-            </p>
-          </section>
-        )}
+        <div className="grid grid-cols-4 gap-2">
+          <div>
+            <label className="block text-xs font-medium text-neutral-700 mb-1">
+              양력/음력
+            </label>
+            <select
+              value={saju.calendar}
+              onChange={(e) =>
+                updateSajuField('calendar', e.target.value as 'solar' | 'lunar')
+              }
+              className="w-full rounded-lg border border-neutral-300 bg-white px-2 py-2 text-sm text-neutral-900"
+            >
+              <option value="solar">양력</option>
+              <option value="lunar">음력</option>
+            </select>
+          </div>
 
-        {/* 결과 (타로) */}
-        {stage === 'result' && (
-          <section className="mt-6 animate-fade-in-up">
-            <div className="text-center mb-6">
-              <h2 className="font-serif text-xl sm:text-2xl font-bold gold-text">
-                {reader.name}가 전하는 이야기
-              </h2>
-              <p className="mt-1.5 text-xs text-mystic-300/70 leading-relaxed">
-                &ldquo;{question.trim()}&rdquo;
-              </p>
-            </div>
+          <div>
+            <label className="block text-xs font-medium text-neutral-700 mb-1">
+              출생 연도
+            </label>
+            <input
+              type="number"
+              min={1920}
+              max={2030}
+              value={saju.birthYear}
+              onChange={(e) => updateSajuField('birthYear', e.target.value)}
+              placeholder="1990"
+              className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-2 text-sm text-neutral-900"
+            />
+          </div>
 
-            <div className="flex justify-center gap-3 mb-6">
-              {revealedCards.map((drawn, i) => (
-                <div key={i} className="w-24 sm:w-28 aspect-[270/450] relative">
-                  <TarotCardView
-                    card={drawn.card}
-                    reversed={drawn.reversed}
-                    revealed
-                    label={drawn.position}
-                    index={i}
-                    fit="cover"
-                  />
-                </div>
-              ))}
-            </div>
+          <div>
+            <label className="block text-xs font-medium text-neutral-700 mb-1">
+              월
+            </label>
+            <input
+              type="number"
+              min={1}
+              max={12}
+              value={saju.birthMonth}
+              onChange={(e) => updateSajuField('birthMonth', e.target.value)}
+              placeholder="5"
+              className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-2 text-sm text-neutral-900"
+            />
+          </div>
 
-            <article className="rounded-2xl gold-border bg-night-900/70 backdrop-blur-sm p-5 sm:p-6 mb-4">
-              <div className="mb-4 flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full overflow-hidden border border-gold-400/60 shrink-0">
-                  <img src={reader.image} alt={reader.name} className="w-full h-full object-cover" />
-                </div>
-                <div>
-                  <p className="text-[10px] text-gold-400 font-serif tracking-[0.2em]">
-                    {reader.nameEn}
-                  </p>
-                  <p className="text-sm font-bold font-serif text-gold-200">
-                    {reader.name} 점술가
-                  </p>
-                </div>
-              </div>
+          <div>
+            <label className="block text-xs font-medium text-neutral-700 mb-1">
+              일
+            </label>
+            <input
+              type="number"
+              min={1}
+              max={31}
+              value={saju.birthDay}
+              onChange={(e) => updateSajuField('birthDay', e.target.value)}
+              placeholder="15"
+              className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-2 text-sm text-neutral-900"
+            />
+          </div>
+        </div>
 
-              <div className="flex items-center gap-2 mb-4">
-                <div className="h-px flex-1 bg-gradient-to-r from-transparent to-gold-500/40" />
-                <Moon className="w-4 h-4 text-gold-400" />
-                <div className="h-px flex-1 bg-gradient-to-l from-transparent to-gold-500/40" />
-              </div>
-              <div className="space-y-4 text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
-                {reading}
-              </div>
-            </article>
+        <div>
+          <label className="block text-xs font-medium text-neutral-700 mb-1">
+            태어난 시간 (시)
+          </label>
+          <select
+            value={saju.birthHour}
+            onChange={(e) => updateSajuField('birthHour', e.target.value)}
+            className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900"
+          >
+            <option value="">시간 모름 / 미입력</option>
+            {Array.from({ length: 24 }, (_, hour) => (
+              <option key={hour} value={String(hour)}>
+                {String(hour).padStart(2, '0')}:00 ({hour}시)
+              </option>
+            ))}
+          </select>
+        </div>
+      </section>
 
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={copyResult}
-                className="flex-1 flex items-center justify-center gap-2 rounded-xl py-3 text-xs sm:text-sm font-bold border border-gold-500/40 bg-night-800 text-gold-300 hover:bg-gold-500/10 transition-all"
-              >
-                {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-                {copied ? '복사 완료!' : '결과 복사하기'}
-              </button>
-              <button
-                type="button"
-                onClick={goHome}
-                className="flex-1 rounded-xl py-3 text-xs sm:text-sm font-bold bg-gradient-to-r from-gold-500 to-gold-400 text-night-950 shadow-lg hover:brightness-110 transition-all"
-              >
-                다른 고민 상담하기
-              </button>
-            </div>
-          </section>
-        )}
-      </main>
-    </div>
+      {/* 2. 기존 타로 질문 입력란 (사주 입력란 아래 배치) */}
+      <section className="space-y-2">
+        <label
+          htmlFor="tarot-question-input"
+          className="block text-sm font-bold text-neutral-900"
+        >
+          타로 질문 입력
+        </label>
+        <textarea
+          id="tarot-question-input"
+          rows={3}
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+          placeholder="지금 가장 답답하거나 결정이 필요한 상황·질문을 적어주세요."
+          className="w-full rounded-xl border border-neutral-300 bg-white p-3 text-sm text-neutral-900 focus:border-neutral-900 focus:outline-none"
+        />
+      </section>
+
+      {errorMsg && (
+        <p className="text-xs font-medium text-red-600">{errorMsg}</p>
+      )}
+
+      {/* 타로 점괘 요청 버튼 (별도 '사주팔자로 알아보기' 버튼 없음) */}
+      <button
+        type="submit"
+        disabled={isSubmitting}
+        className="w-full rounded-xl bg-neutral-900 py-3.5 px-4 text-sm font-semibold text-white hover:bg-neutral-800 disabled:opacity-50 transition"
+      >
+        {isSubmitting ? '사주와 카드의 흐름을 분석 중...' : '사주 기반 타로 점괘 보기'}
+      </button>
+
+      {/* 응답 확인용 Hook 미리보기 */}
+      {readingData?.hook_text && (
+        <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 text-xs text-neutral-700">
+          후킹 문구 준비 완료: {readingData.hook_text}
+        </div>
+      )}
+    </form>
   );
-}
+};
