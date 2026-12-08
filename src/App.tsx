@@ -626,7 +626,7 @@ export default function App() {
         {/* 1단계: 점술가 선택 + 사주 입력폼(질문 입력란 위) + 고민 입력 */}
         {stage === 'question' && (
           <section className="mt-4 animate-fade-in-up">
-            <div className="relative w-full aspect-square overflow-hidden rounded-2xl border border-gold-500/35 mb-4 shadow-xl shadow-black/40">
+            <div className="relative w-full aspect-[1024/560] overflow-hidden rounded-2xl border border-gold-500/35 mb-4 shadow-xl shadow-black/40">
               <img
                 src={reader.image}
                 alt={`${reader.name} 점술가`}
@@ -863,7 +863,7 @@ export default function App() {
               {selectHeader(
                 `${reader.name}가 세 장의 카드를 기다립니다`,
                 <p>
-                  원하는 카드를 눌러 선택하세요 ({picked.length}/{MAX_PICKS}장 선택됨 · 세 번째 카드 확인 시 자동 이동)
+                  원하는 카드를 눌러 선택하세요 ({picked.length}/{MAX_PICKS}장 선택됨)
                 </p>
               )}
 
