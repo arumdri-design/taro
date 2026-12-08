@@ -291,7 +291,7 @@ export default function App() {
       inner_conflict ? `[타고난 사주 기질과 원국 구조]\n${inner_conflict}` : '',
       flow_and_warning ? `[인생 대운·세운 흐름과 주의점]\n${flow_and_warning}` : '',
       action_advice ? `[기질을 살리는 현실적 대처]\n${action_advice}` : '',
-      today_fortune_fact ? `[오늘의 운세 (질문 팩트 체크)]\n${today_fortune_fact}` : '',
+      today_fortune_fact ? `[오늘의 운세]\n${today_fortune_fact}` : '',
     ]
       .filter(Boolean)
       .join('\n\n');
@@ -1325,7 +1325,7 @@ export default function App() {
               {sajuResult.full_reading.today_fortune_fact && (
                 <div className="pt-4 border-t border-gold-500/25">
                   <h3 className="text-xs font-serif font-bold text-gold-400 mb-1.5">
-                    오늘의 운세 (질문 팩트 체크)
+                    오늘의 운세
                   </h3>
                   <p className="text-sm text-gold-100/95 leading-[1.7] font-serif whitespace-pre-wrap">
                     {sajuResult.full_reading.today_fortune_fact}
