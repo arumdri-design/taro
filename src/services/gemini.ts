@@ -33,6 +33,7 @@ export interface SajuReadingInput extends SajuInput {
 
 const READING_STYLE_DIRECTIVE = {
   tone: 'factual_and_core_first',
+  hookRule: '대상의 현 상태를 짚으면서 다음 풀이가 궁금해지는 핵심 긴장점 제시(1~2문장)',
   lipServiceRule: '상황에 맞는 짤막한 립서비스는 1문장 이내로만 가볍게 포함',
   sajuScope: '전체 사주 원국·기질·대운·세운과 현실 대처 위주 풀이',
   todayFortuneFactScope: '입력된 질문에 초점을 맞춘 핵심 사주 판단',
