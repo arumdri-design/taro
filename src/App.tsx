@@ -599,6 +599,14 @@ export default function App() {
     setShowSajuAdPrompt(true);
   };
 
+  const handleViewSavedSajuResult = () => {
+    if (!sajuResult) return;
+    setError('');
+    setShowSajuAdPrompt(false);
+    setSajuAdFinished(false);
+    setStage('saju-result');
+  };
+
   const handleCloseSajuPopup = () => {
     if (sajuAd.isAdPlaying) return;
     setShowSajuAdPrompt(false);
@@ -1323,7 +1331,7 @@ export default function App() {
                       </div>
                     )}
 
-                    {/* 결과복사 - 사주풀이 - 새로운 질문하기 */}
+                    {/* 결과복사 - 사주풀이/사주결과 보기 - 새로운 질문하기 */}
                     <div className="grid grid-cols-3 gap-1.5 pt-1">
                       <button
                         type="button"
@@ -1343,14 +1351,25 @@ export default function App() {
                         )}
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={handleClickSajuButton}
-                        className="flex items-center justify-center gap-1 rounded-xl py-2.5 text-[11px] font-bold border border-gold-400/60 bg-gold-500/15 text-gold-200 hover:bg-gold-500/25 transition-all"
-                      >
-                        <CalendarIcon className="w-3.5 h-3.5 shrink-0" />
-                        사주풀이
-                      </button>
+                      {sajuResult ? (
+                        <button
+                          type="button"
+                          onClick={handleViewSavedSajuResult}
+                          className="flex items-center justify-center gap-1 rounded-xl py-2.5 text-[11px] font-bold border border-gold-400/60 bg-gold-500/15 text-gold-200 hover:bg-gold-500/25 transition-all"
+                        >
+                          <CalendarIcon className="w-3.5 h-3.5 shrink-0" />
+                          사주결과 보기
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleClickSajuButton}
+                          className="flex items-center justify-center gap-1 rounded-xl py-2.5 text-[11px] font-bold border border-gold-400/60 bg-gold-500/15 text-gold-200 hover:bg-gold-500/25 transition-all"
+                        >
+                          <CalendarIcon className="w-3.5 h-3.5 shrink-0" />
+                          사주풀이
+                        </button>
+                      )}
 
                       <button
                         type="button"
