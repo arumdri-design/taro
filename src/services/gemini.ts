@@ -18,6 +18,7 @@ export interface FortuneFullReading {
   inner_conflict: string;
   flow_and_warning: string;
   action_advice: string;
+  today_fortune_fact?: string;
 }
 
 export interface StructuredFortuneResponse {
@@ -25,9 +26,21 @@ export interface StructuredFortuneResponse {
   full_reading: FortuneFullReading;
 }
 
+export interface SajuReadingInput extends SajuInput {
+  readingMode?: 'fundamental_saju_with_today_fact';
+  todayQuestion?: string;
+}
+
+const READING_STYLE_DIRECTIVE = {
+  tone: 'factual_and_core_first',
+  lipServiceRule: '상황에 맞는 짤막한 립서비스는 1문장 이내로만 가볍게 포함',
+  sajuScope: '전체 사주 원국·기질·대운·세운과 현실 대처 위주 풀이',
+  todayFortuneFactScope: '입력된 질문에 초점을 맞춘 핵심 사주 판단',
+} as const;
+
 function getCardMeaningSafe(card: TarotCard | undefined, reversed: boolean): string {
   if (!card) {
-    return '새로운 흐름과 내면의 신호가 교차하는 시점입니다.';
+    return '조건과 흐름이 교차하는 시점입니다.';
   }
 
   const anyCard = card as unknown as Record<string, unknown>;
@@ -53,7 +66,7 @@ function getCardMeaningSafe(card: TarotCard | undefined, reversed: boolean): str
     return directMeaning.trim();
   }
 
-  return '새로운 흐름과 내면의 신호가 교차하는 시점입니다.';
+  return '조건과 흐름이 교차하는 시점입니다.';
 }
 
 function withTimeout<T>(promise: Promise<T>, ms = 30000): Promise<T> {
@@ -79,12 +92,16 @@ function normalizeStructuredFortune(raw: unknown): StructuredFortuneResponse | n
     typeof obj.full_reading === 'object'
   ) {
     const fr = obj.full_reading as Record<string, unknown>;
+    const todayFact =
+      typeof fr.today_fortune_fact === 'string' ? fr.today_fortune_fact.trim() : '';
+
     return {
       hook_text: obj.hook_text.trim(),
       full_reading: {
         inner_conflict: String(fr.inner_conflict ?? '').trim(),
         flow_and_warning: String(fr.flow_and_warning ?? '').trim(),
         action_advice: String(fr.action_advice ?? '').trim(),
+        ...(todayFact ? { today_fortune_fact: todayFact } : {}),
       },
     };
   }
@@ -187,6 +204,7 @@ export async function getTarotReading(
   return await callFortuneApi({
     type: 'tarot',
     reader: readerPayload,
+    style: READING_STYLE_DIRECTIVE,
     payload: {
       question,
       cards: formattedCards,
@@ -198,7 +216,7 @@ export async function getTarotReading(
 }
 
 export async function getSajuReading(
-  input: SajuInput,
+  input: SajuReadingInput,
   reader: Reader,
   _apiKey?: string
 ): Promise<StructuredFortuneResponse | string> {
@@ -210,13 +228,18 @@ export async function getSajuReading(
     greeting: reader.greeting,
   };
 
+  const trimmedQuestion = input.todayQuestion?.trim() || undefined;
+
   return await callFortuneApi({
     type: 'saju',
     reader: readerPayload,
+    style: READING_STYLE_DIRECTIVE,
     payload: {
       ...input,
       saju: input,
       reader: readerPayload,
+      readingMode: input.readingMode ?? 'fundamental_saju_with_today_fact',
+      todayQuestion: trimmedQuestion,
     },
   });
 }
