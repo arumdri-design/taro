@@ -23,7 +23,7 @@ const FORTUNE_JSON_SCHEMA = {
         hook_text: {
           type: 'string',
           description:
-            '카드를 뒤집는 순간 즉시 보여줄 1~2문장의 날카롭고 단정적인 촌철살인 후킹 문구',
+            '사주 기질과 뽑힌 카드의 충돌을 바탕으로 카드를 뒤집는 순간 즉시 보여줄 1~2문장의 날카롭고 단정적인 후킹 문구',
         },
         full_reading: {
           type: 'object',
@@ -32,12 +32,12 @@ const FORTUNE_JSON_SCHEMA = {
             inner_conflict: {
               type: 'string',
               description:
-                '타고난 기질/사주 원국과 현재 카드 흐름의 충돌 분석 및 질문자가 겉으로 숨긴 속사정·갈등 정곡 찌르기',
+                '사주 원국·타고난 기질을 기준으로 삼고, 그 위에 현재 타로 카드 흐름이 부딪히며 만들어낸 내면 갈등과 숨은 속사정 분석',
             },
             flow_and_warning: {
               type: 'string',
               description:
-                '앞으로 전개될 구체적 상황의 흐름과 방치할 때 생길 현실적 경고',
+                '사주 기질과 카드 흐름이 맞물려 전개될 구체적 상황 변화 및 방치할 때의 현실적 경고',
             },
             action_advice: {
               type: 'string',
@@ -105,52 +105,57 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       })
       .join('\n');
 
-    const sajuRaw = payload?.input ?? payload?.saju ?? null;
+    const sajuRaw = payload?.saju ?? payload?.input ?? null;
     const hasSaju = Boolean(
-      sajuRaw && (sajuRaw.birthYear || sajuRaw.name || sajuRaw.calendar)
+      sajuRaw &&
+        (sajuRaw.birthYear ||
+          sajuRaw.birthMonth ||
+          sajuRaw.birthDay ||
+          sajuRaw.name)
     );
+
     const sajuText = hasSaju
       ? [
           sajuRaw.name ? `이름: ${sajuRaw.name}` : null,
           sajuRaw.gender ? `성별: ${sajuRaw.gender === 'male' ? '남성' : '여성'}` : null,
-          sajuRaw.birthYear
-            ? `생년월일: ${sajuRaw.birthYear}년 ${sajuRaw.birthMonth ?? '?'}월 ${sajuRaw.birthDay ?? '?'}일 (${sajuRaw.calendar === 'lunar' ? '음력' : '양력'})`
+          sajuRaw.birthYear || sajuRaw.birthMonth || sajuRaw.birthDay
+            ? `생년월일: ${sajuRaw.birthYear ?? '?'}년 ${sajuRaw.birthMonth ?? '?'}월 ${sajuRaw.birthDay ?? '?'}일 (${sajuRaw.calendar === 'lunar' ? '음력' : '양력'})`
             : null,
-          sajuRaw.birthHour !== undefined && sajuRaw.birthHour !== null && sajuRaw.birthHour !== ''
+          sajuRaw.birthHour !== undefined &&
+          sajuRaw.birthHour !== null &&
+          String(sajuRaw.birthHour).trim() !== ''
             ? `태어난 시: ${sajuRaw.birthHour}시`
             : '태어난 시: 미입력',
         ]
           .filter(Boolean)
           .join(' / ')
-      : '사주 원국 미입력 (카드 상징과 질문 맥락으로 타고난 성향·기질의 긴장 추론)';
+      : '사주 정보 미입력 (질문과 카드 흐름을 바탕으로 기질적 긴장 추론)';
 
     const question =
       typeof payload?.question === 'string' && payload.question.trim()
         ? payload.question.trim()
-        : type === 'saju'
-          ? '현재 내 삶과 선택에서 가장 크게 충돌하는 기운과 돌파구'
-          : '지금 내 상황에서 겉으로 드러나지 않은 진짜 흐름과 선택';
+        : '지금 내 상황에서 겉으로 드러나지 않은 진짜 흐름과 선택';
 
     const systemPrompt = `
-당신은 '${reader.name}'(${reader.nameEn})이라는 이름의 점술 및 명리 상담가입니다.
+당신은 '${reader.name}'(${reader.nameEn})이라는 이름의 사주 명리 및 타로 점술 상담가입니다.
 페르소나 성향: ${reader.personality}
 
 [절대 금지 조항]
 - "~할 수 있습니다", "~해보세요", "노력하세요", "긍정적으로 생각하세요", "소통이 중요합니다", "응원합니다", "잘 될 거예요" 같은 추상적·교과서적 조언이나 기계적 위로 화법을 절대 쓰지 마세요.
 - 모호한 양비론이나 뻔한 덕담을 배제하고, 단정적이고 선명한 문장으로 말하세요.
 
-[화법 및 분석 원칙]
-1. 확신에 찬 단정적 어투를 사용하세요. ("~인 듯합니다" 대신 "~입니다", "~군요", "~한 상태입니다"처럼 명료하게 진단)
-2. 미래를 막연히 예언하기보다, 질문자가 지금 겉으로 감추고 속으로 끙끙 앓는 속사정, 억누른 감정, 내면의 모순을 먼저 찔러주세요.
-3. 사주 기질(원국·오행·성향)과 현재 카드/국면의 흐름이 어떻게 부딪히고 충돌하는지 반드시 교차 대비하여 해석하세요. (예: 밀어붙이려는 기질과 멈춤·소진·우회의 흐름이 충돌하는 지점)
-4. action_advice에는 추상적 태도가 아니라 당장 취할 구체적 행동이나 선 긋기·멈춤·정리 같은 현실적 대처법을 적으세요.
+[사주 기반 타로 해석 원칙]
+1. 반드시 '사주 원국·타고난 기질'을 해석의 1차 토대(기준점)로 삼고, 그 기질 위에 현재 뽑힌 '타로 카드'가 어떤 국면과 충돌·증폭을 일으키는지 중심으로 풀이하세요.
+2. 사주와 타로를 따로 분리해 나열하지 말고, 타고난 기질(성향·오행·흐름)과 지금 카드가 가리키는 상황/심리가 부딪히는 지점을 정면으로 짚어주세요.
+3. 미래 예언보다 질문자가 지금 겉으로 감추고 속으로 끙끙 앓는 속사정, 억누른 감정, 내면의 모순을 단정적 어투("~입니다", "~군요", "~한 상태입니다")로 먼저 찔러주세요.
+4. action_advice에는 추상적 마음가짐이 아니라 당장 취할 구체적 행동, 선 긋기, 멈춤, 정리 같은 현실적 대처법을 작성하세요.
 `.trim();
 
     const userPrompt = `
-[상담 유형]: ${type}
-[질문 / 핵심 주제]: "${question}"
-[사주 정보]: ${sajuText}
-[뽑힌 카드 정보]:
+[풀이 유형]: ${type} (사주 기반 타로 점괘)
+[사주 정보 - 해석의 토대]: ${sajuText}
+[질문자 질문]: "${question}"
+[뽑힌 타로 카드]:
 ${cardDescriptions || '선택된 카드 없음'}
 
 위 조건에 맞춰 JSON 스키마에 정확히 부합하는 hook_text와 full_reading을 작성하세요.
