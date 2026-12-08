@@ -757,7 +757,7 @@ export default function App() {
                   </select>
                 </div>
 
-                {/* 기존 타로 고민 입력란 */}
+                {/* 기존 타로 고민 입력란 (세로 1.5배 비율: rows=2 -> rows=3) */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="block text-xs text-gold-400 font-serif">
@@ -774,9 +774,9 @@ export default function App() {
                       }
                     }}
                     placeholder="예: 요즘 연애운이 궁금해요. 좋은 인연이 있을까요?"
-                    rows={2}
+                    rows={3}
                     maxLength={500}
-                    className="w-full resize-none rounded-xl bg-night-800 border border-gold-500/25 px-3 py-1 text-xs text-gold-100 placeholder:text-mystic-300/40 leading-snug focus:outline-none focus:border-gold-400 transition-colors"
+                    className="w-full resize-none rounded-xl bg-night-800 border border-gold-500/25 px-3 py-1.5 text-xs text-gold-100 placeholder:text-mystic-300/40 leading-snug focus:outline-none focus:border-gold-400 transition-colors"
                   />
                 </div>
 
