@@ -352,7 +352,7 @@ export default function App() {
   const showReading = useCallback(
     async (explicitPicked?: number[]) => {
       const targetIndices = explicitPicked ?? picked;
-      if (targetIndices.length < MAX_PICKS || revealingIndex !== null) return;
+      if (targetIndices.length < MAX_PICKS) return;
 
       const drawn = targetIndices
         .slice(0, MAX_PICKS)
@@ -398,7 +398,6 @@ export default function App() {
     },
     [
       picked,
-      revealingIndex,
       deck,
       clearDetailAdTimer,
       clearSajuAdTimer,
@@ -408,24 +407,20 @@ export default function App() {
     ]
   );
 
-  // 카드 3장 선택이 완료되면 별도 해석보기 버튼 없이 바로 다음 단계(loading -> result)로 이동
+  // 카드 3장 선택이 완료되면 팝업을 닫고 즉시 다음 단계(loading -> result)로 이동
   const handlePopupClick = () => {
-    if (revealFlipped && revealingIndex !== null) {
-      const targetIdx = revealingIndex;
-      setRevealingIndex(null);
-      setRevealFlipped(false);
+    if (!revealFlipped || revealingIndex === null) return;
 
-      setPicked((prev) => {
-        if (prev.includes(targetIdx)) return prev;
-        const nextPicked = [...prev, targetIdx];
-        if (nextPicked.length >= MAX_PICKS && !autoSubmittedPickRef.current) {
-          autoSubmittedPickRef.current = true;
-          window.setTimeout(() => {
-            void showReading(nextPicked);
-          }, 120);
-        }
-        return nextPicked;
-      });
+    const targetIdx = revealingIndex;
+    const nextPicked = picked.includes(targetIdx) ? picked : [...picked, targetIdx];
+
+    setRevealingIndex(null);
+    setRevealFlipped(false);
+    setPicked(nextPicked);
+
+    if (nextPicked.length >= MAX_PICKS && !autoSubmittedPickRef.current) {
+      autoSubmittedPickRef.current = true;
+      void showReading(nextPicked);
     }
   };
 
@@ -817,14 +812,14 @@ export default function App() {
           </section>
         )}
 
-        {/* 2단계: 모바일에서도 터치하기 쉬운 세로 스크롤 그리드 카드 선택 */}
+        {/* 2단계: 한 줄 6장 겹침 배열 + 세로 스크롤 카드 선택 */}
         {stage === 'select' && (
           <section className="flex flex-col gap-4 w-full pt-2 animate-fade-in-up">
             <div>
               {selectHeader(
                 `${reader.name}가 세 장의 카드를 기다립니다`,
                 <p>
-                  원하는 카드를 눌러 선택하세요 ({picked.length}/{MAX_PICKS}장 선택됨 · 세 번째 카드 확인 시 자동 풀이)
+                  원하는 카드를 눌러 선택하세요 ({picked.length}/{MAX_PICKS}장 선택됨 · 세 번째 카드 확인 시 자동 이동)
                 </p>
               )}
 
@@ -884,50 +879,55 @@ export default function App() {
               </div>
             )}
 
-            {/* 세로 스크롤 그리드: 모바일에서 겹치지 않고 개별 카드를 명확하게 선택 */}
+            {/* 한 줄 6장씩 약간 겹쳐 배치하는 세로 스크롤 덱 */}
             <div className="rounded-2xl gold-border bg-night-900/65 backdrop-blur-sm p-3">
               <div className="flex items-center justify-between mb-2.5 px-0.5">
                 <span className="text-xs font-serif text-gold-300">
-                  카드 덱 ({TOTAL_SHOWN}장)
+                  카드 덱 ({TOTAL_SHOWN}장 · 한 줄 6장)
                 </span>
                 <span className="text-[11px] text-mystic-300/65">
-                  아래로 스크롤하며 선택
+                  위아래 스크롤로 선택
                 </span>
               </div>
 
-              <div className="grid grid-cols-4 sm:grid-cols-5 gap-2.5 max-h-[58vh] overflow-y-auto pr-1 pb-1">
-                {deck.map((item, idx) => {
-                  const pickedOrder = picked.indexOf(idx);
-                  const isPicked = pickedOrder !== -1;
-                  const isDisabled =
-                    revealingIndex !== null || (!isPicked && picked.length >= MAX_PICKS);
+              <div className="max-h-[56vh] overflow-y-auto px-1 py-1">
+                <div className="grid grid-cols-6 gap-y-2.5">
+                  {deck.map((item, idx) => {
+                    const pickedOrder = picked.indexOf(idx);
+                    const isPicked = pickedOrder !== -1;
+                    const isDisabled =
+                      revealingIndex !== null || (!isPicked && picked.length >= MAX_PICKS);
+                    const isRowStart = idx % 6 === 0;
 
-                  return (
-                    <button
-                      key={`${item.card.id}-${idx}`}
-                      type="button"
-                      disabled={isDisabled || isPicked}
-                      onClick={() => pickCard(idx)}
-                      aria-label={`${idx + 1}번째 카드 선택`}
-                      className={`group relative aspect-[270/450] rounded-xl overflow-hidden border transition-all focus:outline-none ${
-                        isPicked
-                          ? 'border-gold-400 opacity-45 scale-95 ring-2 ring-gold-400/60'
-                          : isDisabled
-                            ? 'border-gold-500/20 opacity-50'
-                            : 'border-gold-500/40 hover:border-gold-300 hover:-translate-y-0.5 active:scale-95 shadow-md'
-                      }`}
-                    >
-                      <img
-                        src="/images/card-back.png"
-                        alt={`타로 카드 ${idx + 1}`}
-                        className="w-full h-full object-cover"
-                      />
-                      <span className="absolute bottom-1 right-1 rounded bg-night-950/80 px-1.5 py-0.5 text-[10px] font-mono text-gold-200">
-                        {isPicked ? `${pickedOrder + 1}번` : idx + 1}
-                      </span>
-                    </button>
-                  );
-                })}
+                    return (
+                      <button
+                        key={`${item.card.id}-${idx}`}
+                        type="button"
+                        disabled={isDisabled || isPicked}
+                        onClick={() => pickCard(idx)}
+                        aria-label={`${idx + 1}번째 카드 선택`}
+                        className={`relative aspect-[270/450] rounded-lg overflow-hidden border transition-all focus:outline-none ${
+                          isRowStart ? '' : '-ml-2'
+                        } ${
+                          isPicked
+                            ? 'border-gold-400 opacity-45 scale-95 z-10 ring-2 ring-gold-400/70'
+                            : isDisabled
+                              ? 'border-gold-500/20 opacity-50'
+                              : 'border-gold-500/45 hover:border-gold-300 hover:-translate-y-1 hover:z-20 active:scale-95 shadow-md'
+                        }`}
+                      >
+                        <img
+                          src="/images/card-back.png"
+                          alt={`타로 카드 ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                        <span className="absolute bottom-0.5 right-0.5 rounded bg-night-950/85 px-1 py-0.2 text-[9px] font-mono text-gold-200">
+                          {isPicked ? `${pickedOrder + 1}` : idx + 1}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </section>
