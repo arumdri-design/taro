@@ -10,7 +10,19 @@ export interface DrawnCard {
 export interface TarotRequest {
   question: string;
   cards: DrawnCard[];
+  saju?: SajuInput;
   reader: Reader;
+}
+
+export interface FortuneFullReading {
+  inner_conflict: string;
+  flow_and_warning: string;
+  action_advice: string;
+}
+
+export interface StructuredFortuneResponse {
+  hook_text: string;
+  full_reading: FortuneFullReading;
 }
 
 function getCardMeaningSafe(card: TarotCard | undefined, reversed: boolean): string {
@@ -56,7 +68,33 @@ function withTimeout<T>(promise: Promise<T>, ms = 30000): Promise<T> {
   ]);
 }
 
-async function callFortuneApi(body: Record<string, unknown>): Promise<string> {
+function normalizeStructuredFortune(raw: unknown): StructuredFortuneResponse | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+
+  if (
+    typeof obj.hook_text === 'string' &&
+    obj.hook_text.trim() &&
+    obj.full_reading &&
+    typeof obj.full_reading === 'object'
+  ) {
+    const fr = obj.full_reading as Record<string, unknown>;
+    return {
+      hook_text: obj.hook_text.trim(),
+      full_reading: {
+        inner_conflict: String(fr.inner_conflict ?? '').trim(),
+        flow_and_warning: String(fr.flow_and_warning ?? '').trim(),
+        action_advice: String(fr.action_advice ?? '').trim(),
+      },
+    };
+  }
+
+  return null;
+}
+
+async function callFortuneApi(
+  body: Record<string, unknown>
+): Promise<StructuredFortuneResponse | string> {
   const response = await withTimeout(
     fetch('/api/fortune', {
       method: 'POST',
@@ -78,20 +116,37 @@ async function callFortuneApi(body: Record<string, unknown>): Promise<string> {
     throw new Error(serverMsg);
   }
 
-  const text =
-    data?.result || data?.reading || data?.text || data?.message || data?.content;
-  if (typeof text !== 'string' || !text.trim()) {
-    throw new Error('AI 응답 본문이 비어 있습니다.');
+  // 1) { hook_text, full_reading } 구조화 응답 우선 처리
+  const directStructured = normalizeStructuredFortune(data);
+  if (directStructured) {
+    return directStructured;
   }
 
-  return text.trim();
+  // 2) 문자열 응답 또는 래핑된 문자열/JSON 응답 처리
+  const text =
+    data?.result || data?.reading || data?.text || data?.message || data?.content;
+  if (typeof text === 'string' && text.trim()) {
+    const trimmed = text.trim();
+    try {
+      const parsedInner = JSON.parse(trimmed);
+      const innerStructured = normalizeStructuredFortune(parsedInner);
+      if (innerStructured) {
+        return innerStructured;
+      }
+    } catch {
+      // 일반 텍스트 응답 그대로 반환
+    }
+    return trimmed;
+  }
+
+  throw new Error('AI 응답 본문이 비어 있습니다.');
 }
 
 export async function getTarotReading(
   req: TarotRequest,
   _apiKey?: string
-): Promise<string> {
-  const { question, cards, reader } = req;
+): Promise<StructuredFortuneResponse | string> {
+  const { question, cards, saju, reader } = req;
 
   const formattedCards = cards.map((c) => {
     const meaning = getCardMeaningSafe(c.card, c.reversed);
@@ -135,6 +190,8 @@ export async function getTarotReading(
     payload: {
       question,
       cards: formattedCards,
+      saju,
+      input: saju,
       reader: readerPayload,
     },
   });
@@ -144,7 +201,7 @@ export async function getSajuReading(
   input: SajuInput,
   reader: Reader,
   _apiKey?: string
-): Promise<string> {
+): Promise<StructuredFortuneResponse | string> {
   const readerPayload = {
     id: reader.id,
     name: reader.name,
@@ -158,6 +215,7 @@ export async function getSajuReading(
     reader: readerPayload,
     payload: {
       ...input,
+      saju: input,
       reader: readerPayload,
     },
   });
