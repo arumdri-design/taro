@@ -163,6 +163,14 @@ function parseFortunePayload(raw: unknown): StructuredFortuneResult {
   };
 }
 
+function buildQuestionSajuCoreFallback(questionText: string): string {
+  const normalized = questionText.trim();
+  if (!normalized) {
+    return '오늘 하루는 타고난 사주 기질의 강점을 살리면서, 성급한 결정보다 흐름의 완급을 조절하는 데 초점을 맞추는 것이 핵심입니다.';
+  }
+  return `"${normalized}" 질문에 대해 사주 흐름으로 보면, 현재 시기는 억지로 밀어붙이기보다 원국의 기질과 맞물리는 타이밍과 현실 조건을 먼저 점검해 핵심 승부처를 좁히는 것이 중요합니다.`;
+}
+
 function loadSavedSession(): Partial<PersistedSessionState> | null {
   if (typeof window === 'undefined') return null;
   try {
@@ -426,7 +434,7 @@ export default function App() {
       inner_conflict ? `[타고난 사주 기질과 원국 구조]\n${inner_conflict}` : '',
       flow_and_warning ? `[인생 대운·세운 흐름과 주의점]\n${flow_and_warning}` : '',
       action_advice ? `[기질을 살리는 현실적 대처]\n${action_advice}` : '',
-      today_fortune_fact ? `[오늘의 운세]\n${today_fortune_fact}` : '',
+      today_fortune_fact ? `[질문 중심 핵심 사주]\n${today_fortune_fact}` : '',
     ]
       .filter(Boolean)
       .join('\n\n');
@@ -653,9 +661,7 @@ export default function App() {
       );
 
       const parsed = parseFortunePayload(responseData);
-      const fallbackFact = trimmedQuestion
-        ? `"${trimmedQuestion}" 사안에 대해서는 감정적 기대보다 현재 주어진 조건과 사실관계를 냉정하게 구분해 판단하는 것이 핵심입니다.`
-        : '오늘 하루는 급하게 결론을 내리기보다 확인된 사실 위주로 움직이는 것이 유리합니다.';
+      const fallbackFact = buildQuestionSajuCoreFallback(trimmedQuestion);
 
       setSajuResult({
         ...parsed,
@@ -1481,7 +1487,7 @@ export default function App() {
                 {sajuResult.full_reading.today_fortune_fact && (
                   <div className="pt-3 border-t border-gold-500/25">
                     <h3 className="text-xs font-serif font-bold text-gold-400 mb-1">
-                      오늘의 운세
+                      오늘의 운세 (질문 핵심 사주)
                     </h3>
                     <p className="text-xs sm:text-sm text-gold-100/95 leading-[1.7] font-serif whitespace-pre-wrap">
                       {sajuResult.full_reading.today_fortune_fact}
