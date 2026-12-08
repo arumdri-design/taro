@@ -260,23 +260,34 @@ export default function App() {
     document.title = APP_TITLE;
   }, []);
 
-  // 진행 중 단계에서는 당겨서 새로고침(Pull-to-Refresh)을 차단
+  // 메인(question) 단계 외에서는 당겨서 새로고침(Pull-to-Refresh) 제스처만 차단하고 스크롤은 부드럽게 유지
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    const prevHtmlOverscroll = document.documentElement.style.overscrollBehaviorY;
-    const prevBodyOverscroll = document.body.style.overscrollBehaviorY;
+    const htmlEl = document.documentElement;
+    const bodyEl = document.body;
+
+    const prevHtmlOverscroll = htmlEl.style.overscrollBehaviorY;
+    const prevBodyOverscroll = bodyEl.style.overscrollBehaviorY;
+    const prevBodyWebkitOverflow = (bodyEl.style as CSSStyleDeclaration & {
+      webkitOverflowScrolling?: string;
+    }).webkitOverflowScrolling;
+
+    (bodyEl.style as CSSStyleDeclaration & { webkitOverflowScrolling?: string }).webkitOverflowScrolling =
+      'touch';
 
     if (stage !== 'question') {
-      document.documentElement.style.overscrollBehaviorY = 'none';
-      document.body.style.overscrollBehaviorY = 'none';
+      htmlEl.style.overscrollBehaviorY = 'none';
+      bodyEl.style.overscrollBehaviorY = 'none';
     } else {
-      document.documentElement.style.overscrollBehaviorY = prevHtmlOverscroll || '';
-      document.body.style.overscrollBehaviorY = prevBodyOverscroll || '';
+      htmlEl.style.overscrollBehaviorY = prevHtmlOverscroll || '';
+      bodyEl.style.overscrollBehaviorY = prevBodyOverscroll || '';
     }
 
     return () => {
-      document.documentElement.style.overscrollBehaviorY = prevHtmlOverscroll;
-      document.body.style.overscrollBehaviorY = prevBodyOverscroll;
+      htmlEl.style.overscrollBehaviorY = prevHtmlOverscroll;
+      bodyEl.style.overscrollBehaviorY = prevBodyOverscroll;
+      (bodyEl.style as CSSStyleDeclaration & { webkitOverflowScrolling?: string }).webkitOverflowScrolling =
+        prevBodyWebkitOverflow || '';
     };
   }, [stage]);
 
@@ -709,7 +720,7 @@ export default function App() {
       className={`starfield-bg text-mystic-300 font-sans relative flex flex-col ${
         isQuestionStage
           ? 'h-dvh overflow-hidden'
-          : 'min-h-screen min-h-dvh overflow-x-hidden overscroll-y-none'
+          : 'min-h-screen min-h-dvh overflow-x-hidden'
       }`}
     >
       <Starfield />
@@ -744,7 +755,12 @@ export default function App() {
 
       {/* 모바일 앱 프레임 컨테이너 */}
       <div className="relative z-10 w-full max-w-[430px] mx-auto flex-1 flex flex-col pt-14 min-h-0">
-        <main className={`w-full px-4 flex-1 min-h-0 ${isQuestionStage ? 'pb-2 overflow-hidden' : 'pb-6'}`}>
+        <main
+          style={{ WebkitOverflowScrolling: 'touch' }}
+          className={`w-full px-4 flex-1 min-h-0 ${
+            isQuestionStage ? 'pb-2 overflow-hidden' : 'pb-6'
+          }`}
+        >
           {/* 1단계: 점술가 선택 + 사주 입력폼(질문 입력란 위) + 고민 입력 */}
           {stage === 'question' && (
             <section className="mt-1 animate-fade-in-up space-y-2">
@@ -1070,7 +1086,10 @@ export default function App() {
                   </span>
                 </div>
 
-                <div className="max-h-[52vh] overflow-y-auto overscroll-contain px-1 py-1 space-y-2">
+                <div
+                  style={{ WebkitOverflowScrolling: 'touch' }}
+                  className="max-h-[52vh] overflow-y-auto px-1 py-1 space-y-2"
+                >
                   {deckRows.map((row, rowIdx) => (
                     <div
                       key={`deck-row-${rowIdx}`}
