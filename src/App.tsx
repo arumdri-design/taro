@@ -92,7 +92,7 @@ function getCardBriefInfo(card: TarotCard | undefined, reversed: boolean) {
   if (!card) {
     return {
       keywords: '',
-      meaning: '새로운 흐름과 내면의 신호가 교차하는 시점입니다.',
+      meaning: '조건과 흐름이 교차하는 시점입니다.',
     };
   }
   const directionData = reversed ? card.reversed : card.upright;
@@ -102,7 +102,7 @@ function getCardBriefInfo(card: TarotCard | undefined, reversed: boolean) {
     : '';
   const meaning =
     directionData?.meaning ||
-    '새로운 흐름과 내면의 신호가 교차하는 시점입니다.';
+    '조건과 흐름이 교차하는 시점입니다.';
 
   return { keywords, meaning };
 }
@@ -153,7 +153,7 @@ function parseFortunePayload(raw: unknown): StructuredFortuneResult {
   }
 
   return {
-    hook_text: '겉으로 드러낸 말과 속마음의 결이 이미 어긋나 있습니다.',
+    hook_text: '핵심 조건과 현재 국면의 균형을 먼저 확인해야 할 시점입니다.',
     full_reading: {
       inner_conflict: '',
       flow_and_warning: '',
@@ -163,12 +163,12 @@ function parseFortunePayload(raw: unknown): StructuredFortuneResult {
   };
 }
 
-function buildQuestionSajuCoreFallback(questionText: string): string {
-  const normalized = questionText.trim();
-  if (!normalized) {
-    return '오늘 하루는 타고난 사주 기질의 강점을 살리면서, 성급한 결정보다 흐름의 완급을 조절하는 데 초점을 맞추는 것이 핵심입니다.';
+function buildQuestionCoreFallback(questionText: string): string {
+  const q = questionText.trim();
+  if (!q) {
+    return '오늘 흐름은 현실 조건과 실행 순서를 냉정히 점검하는 쪽이 핵심입니다.';
   }
-  return `"${normalized}" 질문에 대해 사주 흐름으로 보면, 현재 시기는 억지로 밀어붙이기보다 원국의 기질과 맞물리는 타이밍과 현실 조건을 먼저 점검해 핵심 승부처를 좁히는 것이 중요합니다.`;
+  return `"${q}" 질문에 대해 핵심 사주로 보면, 현재 성사 조건과 변수부터 정확히 가려내는 것이 중요합니다.`;
 }
 
 function loadSavedSession(): Partial<PersistedSessionState> | null {
@@ -661,14 +661,13 @@ export default function App() {
       );
 
       const parsed = parseFortunePayload(responseData);
-      const fallbackFact = buildQuestionSajuCoreFallback(trimmedQuestion);
+      const apiFact = parsed.full_reading.today_fortune_fact?.trim();
 
       setSajuResult({
         ...parsed,
         full_reading: {
           ...parsed.full_reading,
-          today_fortune_fact:
-            parsed.full_reading.today_fortune_fact?.trim() || fallbackFact,
+          today_fortune_fact: apiFact || buildQuestionCoreFallback(trimmedQuestion),
         },
       });
     } catch (err) {
