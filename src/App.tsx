@@ -556,10 +556,9 @@ export default function App() {
     <div className="starfield-bg min-h-screen min-h-dvh text-mystic-300 font-sans relative overflow-x-hidden flex flex-col">
       <Starfield />
 
-      {/* 모바일 앱 프레임 컨테이너 */}
-      <div className="relative z-10 w-full max-w-[430px] mx-auto flex-1 flex flex-col">
-        {/* 상단 고정 헤더: 제목 및 소리 온오프 */}
-        <header className="sticky top-0 z-30 flex items-center justify-between px-4 py-3 bg-night-950/75 backdrop-blur-md border-b border-gold-500/15 shrink-0">
+      {/* 화면 최상단 고정 헤더: 제목 및 소리 온오프 */}
+      <header className="fixed top-0 inset-x-0 z-30 bg-night-950/85 backdrop-blur-md border-b border-gold-500/15">
+        <div className="w-full max-w-[430px] mx-auto flex items-center justify-between px-4 py-3">
           <div className="flex items-center gap-2 cursor-pointer" onClick={goHome}>
             <Moon className="w-5 h-5 text-gold-400 shrink-0" />
             <span className="font-serif font-bold text-gold-200 text-sm sm:text-base">
@@ -582,8 +581,11 @@ export default function App() {
               {bgm.playing ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
             </button>
           </div>
-        </header>
+        </div>
+      </header>
 
+      {/* 모바일 앱 프레임 컨테이너 */}
+      <div className="relative z-10 w-full max-w-[430px] mx-auto flex-1 flex flex-col pt-16">
         <main className="w-full px-4 flex-1 pb-6">
           {/* 1단계: 점술가 선택 + 사주 입력폼(질문 입력란 위) + 고민 입력 */}
           {stage === 'question' && (
