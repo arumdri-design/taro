@@ -725,7 +725,7 @@ export default function App() {
     >
       <Starfield />
 
-      {/* 화면 최상단 고정 헤더: 제목 및 소리 온오프 */}
+      {/* 화면 최상단 고정 헤더: 제목 및 소리 온오프 / 메인화면 */}
       <header className="fixed top-0 inset-x-0 z-30 bg-night-950/85 backdrop-blur-md border-b border-gold-500/15">
         <div className="w-full max-w-[430px] mx-auto flex items-center justify-between px-4 py-2.5">
           <div className="flex items-center gap-2 cursor-pointer" onClick={goHome}>
@@ -734,7 +734,7 @@ export default function App() {
               {APP_TITLE}
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => {
@@ -748,6 +748,13 @@ export default function App() {
               aria-label={bgm.playing ? '배경음악 끄기' : '배경음악 켜기'}
             >
               {bgm.playing ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={goHome}
+              className="px-2.5 py-1.5 rounded-full border border-gold-500/35 bg-night-900/85 text-[11px] font-serif font-bold text-gold-200 hover:bg-gold-500/15 transition-colors"
+            >
+              메인화면
             </button>
           </div>
         </div>
