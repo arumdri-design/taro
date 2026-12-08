@@ -4,6 +4,7 @@ export interface FortuneFullReading {
   inner_conflict: string;
   flow_and_warning: string;
   action_advice: string;
+  today_fortune_fact?: string;
 }
 
 export interface FortuneApiResponse {
@@ -32,20 +33,30 @@ const FORTUNE_JSON_SCHEMA = {
             inner_conflict: {
               type: 'string',
               description:
-                '사주 원국·기질을 기준으로 삼고 현재 카드 흐름 또는 시기적 압박이 부딪히며 만들어낸 내면 갈등과 숨은 속사정 분석',
+                '전체 사주 원국·기질 기준으로 드러나는 내면 갈등과 핵심 성향 분석 (질문에 국한하지 말고 사주 전반의 현실적 사실 위주)',
             },
             flow_and_warning: {
               type: 'string',
               description:
-                '앞으로 전개될 구체적 상황 변화와 방치할 때의 현실적 경고',
+                '전체 사주 흐름 및 대운·세운 관점의 현실적 상황 변화와 방치 시 경고',
             },
             action_advice: {
               type: 'string',
               description:
-                '추상적 위로가 아닌 지금 당장 실행해야 할 구체적이고 현실적인 대처 행동',
+                '사주 기질과 현실 조건에 맞춘 구체적이고 실행 가능한 대처 행동',
+            },
+            today_fortune_fact: {
+              type: 'string',
+              description:
+                '입력된 사용자 질문에 초점을 맞춘 핵심 사주 판단 (사주 풀이 전체가 아니라 해당 질문에 대한 핵심 사주 결론 위주)',
             },
           },
-          required: ['inner_conflict', 'flow_and_warning', 'action_advice'],
+          required: [
+            'inner_conflict',
+            'flow_and_warning',
+            'action_advice',
+            'today_fortune_fact',
+          ],
         },
       },
       required: ['hook_text', 'full_reading'],
@@ -92,7 +103,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const dir = reversed ? '역방향' : '정방향';
         const cardObj = c?.card ?? c ?? {};
         const nameKo = cardObj.nameKo ?? c?.nameKo ?? '이름 미상 카드';
-        const nameEn = cardObj.nameEn ?? cardObj.name ?? c?.nameEn ?? '';
+        const nameEn = cardObj.nameEn ?? cardObj?.name ?? c?.nameEn ?? '';
         const dirMeaning = reversed ? cardObj?.reversed?.meaning : cardObj?.upright?.meaning;
         const meaning =
           typeof dirMeaning === 'string' && dirMeaning.trim()
@@ -133,9 +144,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       : '사주 정보 미입력';
 
     const question =
-      typeof payload?.question === 'string' && payload.question.trim()
-        ? payload.question.trim()
-        : '지금 내 상황에서 겉으로 드러나지 않은 진짜 흐름과 선택';
+      typeof payload?.todayQuestion === 'string' && payload.todayQuestion.trim()
+        ? payload.todayQuestion.trim()
+        : typeof payload?.question === 'string' && payload.question.trim()
+          ? payload.question.trim()
+          : '지금 내 상황에서 겉으로 드러나지 않은 진짜 흐름과 선택';
 
     const isSajuOnly = type === 'saju';
 
@@ -145,13 +158,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
 [절대 금지 조항]
 - "~할 수 있습니다", "~해보세요", "노력하세요", "긍정적으로 생각하세요", "소통이 중요합니다", "응원합니다", "잘 될 거예요" 같은 추상적·교과서적 조언이나 기계적 위로 화법을 절대 쓰지 마세요.
-- 모호한 양비론이나 뻔한 덕담을 배제하고, 단정적이고 선명한 문장으로 말하세요.
+- 모호한 양비론이나 뻔한 덕담을 배제하고, 현실적이고 핵심적인 사실 위주로 단정·선명하게 말하세요.
+- 단, 상황에 맞는 짤막한 립서비스는 1문장 이내로만 가볍게 포함하세요.
 
 [사주 기반 타로 해석 원칙]
 1. 반드시 '사주 원국·타고난 기질'을 해석의 1차 토대(기준점)로 삼고, 그 기질 위에 현재 뽑힌 '타로 카드'가 어떤 국면과 충돌·증폭을 일으키는지 중심으로 풀이하세요.
 2. 사주와 타로를 따로 분리해 나열하지 말고, 타고난 기질과 지금 카드가 가리키는 상황/심리가 부딪히는 지점을 정면으로 짚어주세요.
 3. 미래 예언보다 질문자가 지금 겉으로 감추고 속으로 끙끙 앓는 속사정, 억누른 감정, 내면의 모순을 단정적 어투("~입니다", "~군요", "~한 상태입니다")로 먼저 찔러주세요.
 4. action_advice에는 추상적 마음가짐이 아니라 당장 취할 구체적 행동, 선 긋기, 멈춤, 정리 같은 현실적 대처법을 작성하세요.
+5. today_fortune_fact에는 입력된 질문에 대한 핵심 사주 판단을 짧고 명확하게 작성하세요.
 `.trim();
 
     const sajuSystemPrompt = `
@@ -160,22 +175,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
 [절대 금지 조항]
 - "~할 수 있습니다", "~해보세요", "노력하세요", "긍정적으로 생각하세요", "소통이 중요합니다", "응원합니다", "잘 될 거예요" 같은 추상적·교과서적 조언이나 기계적 위로 화법을 절대 쓰지 마세요.
-- 모호한 양비론이나 뻔한 덕담을 배제하고, 단정적이고 선명한 문장으로 말하세요.
+- 모호한 양비론이나 뻔한 덕담을 배제하고, 현실적이고 핵심적인 사실 위주로 단정·선명하게 말하세요.
+- 단, 상황에 맞는 짤막한 립서비스는 1문장 이내로만 가볍게 포함하세요.
 
 [정밀 사주 풀이 원칙]
 1. 사주 원국(성별, 양/음력, 생년월일, 태어난 시)을 기준으로 타고난 기질, 강하게 작용하는 성향, 지금 시기에 억눌리거나 부딪히는 국면을 단정적 어투("~입니다", "~군요", "~한 상태입니다")로 짚어주세요.
-2. inner_conflict에는 타고난 기질과 현재 시기 흐름이 부딪히는 핵심 갈등 및 숨은 속사정을 분석하세요.
-3. flow_and_warning에는 앞으로 전개될 구체적 상황 흐름과 방치할 때의 현실적 경고를 작성하세요.
-4. action_advice에는 추상적 위로가 아닌 지금 당장 실행해야 할 구체적 대처법을 작성하세요.
+2. full_reading의 inner_conflict, flow_and_warning, action_advice는 특정 질문에 갇히지 말고 사주 원국·기질·대운·세운 등 '전체 사주'의 핵심 구조와 현실적 흐름·대처를 중심으로 풀이하세요.
+3. full_reading.today_fortune_fact는 반드시 입력된 '질문'에 초점을 맞춘 '핵심 사주' 판단만 간결하고 직설적으로 작성하세요.
 `.trim();
 
     const userPrompt = isSajuOnly
       ? `
-[풀이 유형]: 정밀 사주 풀이
+[풀이 유형]: 전체 사주 풀이 + 질문 중심 핵심 사주(오늘의 운세)
 [사주 정보]: ${sajuText}
-[참고 질문/고민 맥락]: "${question}"
+[초점 질문]: "${question}"
 
-위 조건에 맞춰 JSON 스키마(hook_text 및 full_reading의 inner_conflict, flow_and_warning, action_advice)에 정확히 부합하는 정밀 사주 풀이를 작성하세요.
+지침:
+1. hook_text, inner_conflict, flow_and_warning, action_advice는 전체 사주 관점의 현실적 팩트 중심으로 작성하세요.
+2. today_fortune_fact는 위 [초점 질문]("${question}")에 대한 핵심 사주 판단을 중심으로 작성하세요.
+3. JSON 스키마의 모든 필드를 빠짐없이 채우세요.
 `.trim()
       : `
 [풀이 유형]: 사주 기반 타로 점괘
@@ -184,7 +202,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 [뽑힌 타로 카드]:
 ${cardDescriptions || '선택된 카드 없음'}
 
-위 조건에 맞춰 JSON 스키마(hook_text 및 full_reading의 inner_conflict, flow_and_warning, action_advice)에 정확히 부합하는 점괘를 작성하세요.
+위 조건에 맞춰 JSON 스키마의 모든 필드를 정확히 채워 점괘를 작성하세요.
 `.trim();
 
     const response = await fetch('https://api.openai.com/v1/chat/completions', {
@@ -200,7 +218,7 @@ ${cardDescriptions || '선택된 카드 없음'}
           { role: 'user', content: userPrompt },
         ],
         response_format: FORTUNE_JSON_SCHEMA,
-        temperature: 0.75,
+        temperature: 0.7,
       }),
     });
 
@@ -220,7 +238,8 @@ ${cardDescriptions || '선택된 카드 없음'}
       !parsed?.hook_text ||
       !parsed?.full_reading?.inner_conflict ||
       !parsed?.full_reading?.flow_and_warning ||
-      !parsed?.full_reading?.action_advice
+      !parsed?.full_reading?.action_advice ||
+      !parsed?.full_reading?.today_fortune_fact
     ) {
       throw new Error('Incomplete structured fortune payload');
     }
