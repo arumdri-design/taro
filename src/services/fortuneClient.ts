@@ -1,3 +1,5 @@
+import { SajuFormInput, TarotCardPayload } from '../components/SajuTarotInputForm';
+
 export interface FortuneFullReading {
   inner_conflict: string;
   flow_and_warning: string;
@@ -9,47 +11,34 @@ export interface FortuneReadingData {
   full_reading: FortuneFullReading;
 }
 
-export interface RequestFortuneParams {
-  type: 'tarot' | 'saju';
-  question?: string;
-  cards?: Array<{
-    reversed?: boolean;
-    meaning?: string;
-    card?: {
-      nameKo?: string;
-      nameEn?: string;
-      upright?: { meaning?: string };
-      reversed?: { meaning?: string };
-    };
-  }>;
-  sajuInput?: {
-    name?: string;
-    gender?: 'male' | 'female';
-    birthYear?: number | string;
-    birthMonth?: number | string;
-    birthDay?: number | string;
-    birthHour?: number | string;
-    calendar?: 'solar' | 'lunar';
-  };
+export async function requestSajuBasedTarotReading(params: {
+  saju: SajuFormInput;
+  question: string;
+  cards: TarotCardPayload[];
   reader?: {
     name: string;
     nameEn: string;
     personality: string;
   };
-}
-
-export async function fetchStructuredFortune(
-  params: RequestFortuneParams
-): Promise<FortuneReadingData> {
+}): Promise<FortuneReadingData> {
   const res = await fetch('/api/fortune', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      type: params.type,
+      type: 'tarot',
       payload: {
+        saju: {
+          name: params.saju.name,
+          gender: params.saju.gender,
+          calendar: params.saju.calendar,
+          birthYear: params.saju.birthYear ? Number(params.saju.birthYear) : undefined,
+          birthMonth: params.saju.birthMonth ? Number(params.saju.birthMonth) : undefined,
+          birthDay: params.saju.birthDay ? Number(params.saju.birthDay) : undefined,
+          birthHour:
+            params.saju.birthHour !== '' ? Number(params.saju.birthHour) : undefined,
+        },
         question: params.question,
         cards: params.cards,
-        input: params.sajuInput,
         reader: params.reader,
       },
     }),
