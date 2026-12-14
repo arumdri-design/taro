@@ -780,7 +780,7 @@ export default function App() {
     >
       <Starfield />
 
-      {/* 화면 최상단 고정 헤더: 제목 및 소리 온오프 / 전체 메뉴 버튼 */}
+      {/* 화면 최상단 고정 헤더: 제목 및 홈버튼 / 소리 온오프 / 전체 메뉴 버튼 */}
       <header className="fixed top-0 inset-x-0 z-30 bg-night-950/85 backdrop-blur-md border-b border-gold-500/15">
         <div className="w-full max-w-[430px] mx-auto flex items-center justify-between px-4 py-2.5">
           <div className="flex items-center gap-2 cursor-pointer" onClick={goHome}>
@@ -790,6 +790,14 @@ export default function App() {
             </span>
           </div>
           <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={goHome}
+              className="p-2 rounded-full border border-gold-500/30 bg-night-900/80 text-gold-400 hover:bg-gold-500/10 transition-colors"
+              aria-label="메인화면으로 이동"
+            >
+              <Home className="w-4 h-4" />
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -1167,7 +1175,7 @@ export default function App() {
                         setSajuName(e.target.value.trim().slice(0, 10));
                       }
                     }}
-                    placeholder="예: 요즘 연애운이 궁금해요. 좋은 인연이 있을까요?"
+                    placeholder={"예: 요즘 연애운이 궁금해요. 좋은 인연이 있을까요?\n구체적인 내용일수록 자세한 풀이가 가능합니다"}
                     rows={3}
                     maxLength={500}
                     className="w-full resize-none rounded-xl bg-night-800 border border-gold-500/25 px-3 py-1.5 text-xs text-gold-100 placeholder:text-mystic-300/40 leading-snug focus:outline-none focus:border-gold-400 transition-colors"
