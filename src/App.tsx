@@ -9,6 +9,14 @@ import {
   User,
   Check,
   Calendar as CalendarIcon,
+  Menu,
+  X,
+  Home,
+  Smartphone,
+  ShieldCheck,
+  FileText,
+  Download,
+  ExternalLink,
 } from 'lucide-react';
 import Starfield from '@/components/Starfield';
 import TarotCardView from '@/components/TarotCardView';
@@ -24,6 +32,7 @@ import {
 import type { SajuInput, SajuGender, SajuCalendar } from '@/data/sajuTypes';
 
 type Stage = 'question' | 'shuffle' | 'select' | 'loading' | 'result' | 'saju-result';
+type InfoModalType = 'app-download' | 'privacy' | 'terms' | null;
 
 interface FortuneFullReading {
   inner_conflict: string;
@@ -61,6 +70,25 @@ const SLOT_LABELS = ['첫 번째 카드', '두 번째 카드', '세 번째 카�
 const MAX_PICKS = 3;
 const TOTAL_SHOWN = Math.min(78, tarotCards.length);
 const CARDS_PER_ROW = 8;
+
+// 실제 배포 경로에 맞게 APK 및 스토어 URL을 교체해 사용하세요.
+const APK_DOWNLOAD_URL = '/downloads/fate-ai-tarot.apk';
+const PLAY_STORE_URL = 'https://play.google.com/store';
+
+function detectStandaloneAppEnvironment(): boolean {
+  if (typeof window === 'undefined') return false;
+  const nav = window.navigator as Navigator & { standalone?: boolean };
+  const isStandaloneDisplay =
+    window.matchMedia?.('(display-mode: standalone)').matches || nav.standalone === true;
+  const ua = nav.userAgent || '';
+  const isNativeWrapper = Boolean(
+    (window as Window & { ReactNativeWebView?: unknown; AndroidBridge?: unknown })
+      .ReactNativeWebView ||
+      (window as Window & { AndroidBridge?: unknown }).AndroidBridge ||
+      /\bwv\b/.test(ua)
+  );
+  return Boolean(isStandaloneDisplay || isNativeWrapper);
+}
 
 function formatReaderGreeting(selectedReader: Reader): string {
   const raw = selectedReader.greeting ?? '';
@@ -153,7 +181,8 @@ function parseFortunePayload(raw: unknown): StructuredFortuneResult {
   }
 
   return {
-    hook_text: '현재 국면의 핵심 조건과 흐름을 차분히 짚어볼 시점입니다. 이어지는 풀이에서 중요한 변수를 확인해 보세요.',
+    hook_text:
+      '겉으로 드러낸 판단과 타고난 기질이 지금 미묘하게 엇갈리고 있습니다. 이어지는 풀이에서 이 흐름을 가르는 결정적 원인을 확인해 보세요.',
     full_reading: {
       inner_conflict: '',
       flow_and_warning: '',
@@ -186,6 +215,7 @@ function loadSavedSession(): Partial<PersistedSessionState> | null {
 
 export default function App() {
   const savedSession = useMemo(() => loadSavedSession(), []);
+  const isStandaloneApp = useMemo(() => detectStandaloneAppEnvironment(), []);
 
   const initialStage: Stage = useMemo(() => {
     const s = savedSession?.stage;
@@ -218,6 +248,10 @@ export default function App() {
 
   const [stage, setStage] = useState<Stage>(initialStage);
   const [question, setQuestion] = useState<string>(savedSession?.question ?? '');
+
+  // 상단 메뉴 드로어 및 정책/앱 안내 모달 상태
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [activeInfoModal, setActiveInfoModal] = useState<InfoModalType>(null);
 
   // 사주 입력 상태 (질문 입력란 위쪽에 배치)
   const [sajuName, setSajuName] = useState<string>(savedSession?.sajuName ?? '');
@@ -444,6 +478,8 @@ export default function App() {
     detailAd.cancelAd();
     sajuAd.cancelAd();
     autoSubmittedPickRef.current = false;
+    setIsMenuOpen(false);
+    setActiveInfoModal(null);
     if (typeof window !== 'undefined') {
       try {
         window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
@@ -466,6 +502,11 @@ export default function App() {
     setError('');
   }, [detailAd, sajuAd]);
 
+  const openInfoModalFromMenu = (modal: InfoModalType) => {
+    setIsMenuOpen(false);
+    setActiveInfoModal(modal);
+  };
+
   const beginShuffle = useCallback(() => {
     if (!question.trim()) return;
     const y = parseInt(sajuYear, 10);
@@ -484,6 +525,7 @@ export default function App() {
     detailAd.cancelAd();
     sajuAd.cancelAd();
     autoSubmittedPickRef.current = false;
+    setIsMenuOpen(false);
     setStage('shuffle');
     setDeck(pickRandomCards(TOTAL_SHOWN));
     setPicked([]);
@@ -738,7 +780,7 @@ export default function App() {
     >
       <Starfield />
 
-      {/* 화면 최상단 고정 헤더: 제목 및 소리 온오프 / 메인화면 */}
+      {/* 화면 최상단 고정 헤더: 제목 및 소리 온오프 / 전체 메뉴 버튼 */}
       <header className="fixed top-0 inset-x-0 z-30 bg-night-950/85 backdrop-blur-md border-b border-gold-500/15">
         <div className="w-full max-w-[430px] mx-auto flex items-center justify-between px-4 py-2.5">
           <div className="flex items-center gap-2 cursor-pointer" onClick={goHome}>
@@ -764,14 +806,175 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={goHome}
-              className="px-2.5 py-1.5 rounded-full border border-gold-500/35 bg-night-900/85 text-[11px] font-serif font-bold text-gold-200 hover:bg-gold-500/15 transition-colors"
+              onClick={() => setIsMenuOpen((prev) => !prev)}
+              className="p-2 rounded-full border border-gold-500/35 bg-night-900/85 text-gold-200 hover:bg-gold-500/15 transition-colors"
+              aria-label={isMenuOpen ? '메뉴 닫기' : '전체 메뉴 열기'}
             >
-              메인화면
+              {isMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
           </div>
         </div>
       </header>
+
+      {/* 우측 상단 메뉴 드로어 */}
+      {isMenuOpen && (
+        <div
+          onClick={() => setIsMenuOpen(false)}
+          className="fixed inset-0 z-40 bg-night-950/75 backdrop-blur-sm animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[430px] mx-auto pt-14 px-4 flex justify-end"
+          >
+            <nav className="w-60 rounded-2xl gold-border bg-night-900/95 shadow-2xl p-2 space-y-1 animate-scale-up">
+              <button
+                type="button"
+                onClick={goHome}
+                className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs font-serif font-bold text-gold-100 hover:bg-gold-500/15 transition-colors"
+              >
+                <Home className="w-4 h-4 text-gold-400 shrink-0" />
+                <span>메인화면으로 이동</span>
+              </button>
+
+              {!isStandaloneApp && (
+                <button
+                  type="button"
+                  onClick={() => openInfoModalFromMenu('app-download')}
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs font-serif font-bold text-gold-200 bg-gold-500/10 border border-gold-500/25 hover:bg-gold-500/20 transition-colors"
+                >
+                  <Smartphone className="w-4 h-4 text-gold-400 shrink-0" />
+                  <span>모바일 앱 설치 (APK / 스토어)</span>
+                </button>
+              )}
+
+              <div className="my-1 border-t border-gold-500/15" />
+
+              <button
+                type="button"
+                onClick={() => openInfoModalFromMenu('privacy')}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs text-mystic-300 hover:bg-gold-500/10 hover:text-gold-200 transition-colors"
+              >
+                <ShieldCheck className="w-4 h-4 text-gold-400/80 shrink-0" />
+                <span>개인정보 처리방침</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openInfoModalFromMenu('terms')}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs text-mystic-300 hover:bg-gold-500/10 hover:text-gold-200 transition-colors"
+              >
+                <FileText className="w-4 h-4 text-gold-400/80 shrink-0" />
+                <span>이용약관 및 면책 고지</span>
+              </button>
+            </nav>
+          </div>
+        </div>
+      )}
+
+      {/* 앱 다운로드 / 운영 정책 안내 모달 */}
+      {activeInfoModal && (
+        <div
+          onClick={() => setActiveInfoModal(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-night-950/85 backdrop-blur-md p-4 animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl gold-border bg-night-900 p-5 shadow-2xl space-y-3.5 animate-scale-up"
+          >
+            <div className="flex items-center justify-between border-b border-gold-500/20 pb-2.5">
+              <h3 className="font-serif text-sm font-bold text-gold-200">
+                {activeInfoModal === 'app-download' && '모바일 앱 다운로드 안내'}
+                {activeInfoModal === 'privacy' && '개인정보 처리방침'}
+                {activeInfoModal === 'terms' && '이용약관 및 면책 고지'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setActiveInfoModal(null)}
+                className="p-1 rounded-lg text-mystic-300 hover:text-gold-200"
+                aria-label="닫기"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {activeInfoModal === 'app-download' && (
+              <div className="space-y-3 text-xs text-mystic-300/90 leading-relaxed">
+                <p>
+                  웹 브라우저에서도 바로 이용할 수 있으며, 앱으로 설치하면 홈 화면에서 더 빠르고
+                  쾌적하게 실행할 수 있습니다.
+                </p>
+
+                <div className="space-y-2">
+                  <a
+                    href={APK_DOWNLOAD_URL}
+                    download
+                    className="w-full flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold bg-gradient-to-r from-gold-500 to-gold-400 text-night-950 shadow-lg hover:brightness-110 transition-all"
+                  >
+                    <Download className="w-4 h-4 shrink-0" />
+                    Android 설치 파일 (APK) 다운로드
+                  </a>
+
+                  <a
+                    href={PLAY_STORE_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold border border-gold-500/40 bg-night-800 text-gold-200 hover:bg-gold-500/15 transition-all"
+                  >
+                    <ExternalLink className="w-4 h-4 shrink-0" />
+                    스토어 페이지에서 설치하기
+                  </a>
+                </div>
+
+                <div className="rounded-xl bg-night-950/70 border border-gold-500/20 p-2.5 text-[11px] text-mystic-300/80 space-y-1">
+                  <p className="font-bold text-gold-300">APK 직접 설치 시 안내</p>
+                  <p>
+                    1. 다운로드 완료 후 상단 알림창 또는 내 파일 앱에서 APK 파일을 실행합니다.
+                  </p>
+                  <p>
+                    2. 보안 안내가 나타나면 설정에서 &lsquo;출처를 알 수 없는 앱 설치 허용&rsquo;을 켠 뒤 설치를 완료해 주세요.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {activeInfoModal === 'privacy' && (
+              <div className="max-h-72 overflow-y-auto pr-1 space-y-2.5 text-xs text-mystic-300/90 leading-relaxed">
+                <p>
+                  <strong className="text-gold-300">1. 수집 및 이용 항목:</strong> 성함(닉네임), 성별, 생년월일, 태어난 시간, 질문 내용 및 선택한 타로 카드 정보는 사주·타로 풀이 결과를 생성하는 목적에만 일회성으로 사용됩니다.
+                </p>
+                <p>
+                  <strong className="text-gold-300">2. 보관 및 파기:</strong> 입력된 개인정보는 운영 서버 데이터베이스에 별도 저장되지 않으며, 브라우저 세션 종료 또는 &lsquo;메인화면 / 새로운 질문하기&rsquo; 실행 시 즉시 삭제됩니다.
+                </p>
+                <p>
+                  <strong className="text-gold-300">3. 외부 API 및 광고 서비스:</strong> 풀이 생성을 위해 비식별화된 상담 텍스트가 AI API로 전송될 수 있으며, 서비스 운영을 위한 광고 노출 과정에서 광고 식별자 또는 쿠키가 활용될 수 있습니다.
+                </p>
+              </div>
+            )}
+
+            {activeInfoModal === 'terms' && (
+              <div className="max-h-72 overflow-y-auto pr-1 space-y-2.5 text-xs text-mystic-300/90 leading-relaxed">
+                <p>
+                  <strong className="text-gold-300">1. 서비스 성격:</strong> 본 서비스가 제공하는 모든 타로 및 사주 풀이 콘텐츠는 AI 분석을 기반으로 한 참고용 조언 및 엔터테인먼트 콘텐츠입니다.
+                </p>
+                <p>
+                  <strong className="text-gold-300">2. 면책 고지:</strong> 풀이 결과는 미래를 단정하거나 보장하지 않으며, 법률·의료·재무·투자 등 중대한 의사결정의 근거로 사용할 수 없습니다. 최종 선택과 판단에 따른 책임은 이용자 본인에게 있습니다.
+                </p>
+                <p>
+                  <strong className="text-gold-300">3. 광고 및 이용 안내:</strong> 기본 서비스는 무료로 제공되며, 상세 풀이 및 사주 풀이 열람 시 전체화면 광고가 노출될 수 있습니다.
+                </p>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setActiveInfoModal(null)}
+              className="w-full rounded-xl py-2 text-xs font-bold border border-gold-500/35 bg-night-800 text-gold-200 hover:bg-gold-500/15 transition-colors"
+            >
+              확인
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 모바일 앱 프레임 컨테이너 */}
       <div className="relative z-10 w-full max-w-[430px] mx-auto flex-1 flex flex-col pt-14 min-h-0">
