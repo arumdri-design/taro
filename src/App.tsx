@@ -1506,37 +1506,20 @@ export default function App() {
                 </p>
               </div>
 
-              {!isFullReadingOpen ? (
-                <div className="grid grid-cols-3 gap-2 w-full">
-                  {revealedCards.map((drawn, i) => (
-                    <div key={i} className="w-full aspect-[270/450] relative">
-                      <TarotCardView
-                        card={drawn.card}
-                        reversed={drawn.reversed}
-                        revealed
-                        label={drawn.position}
-                        index={i}
-                        fit="cover"
-                      />
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="flex justify-center gap-2.5">
-                  {revealedCards.map((drawn, i) => (
-                    <div key={i} className="w-24 aspect-[270/450] relative">
-                      <TarotCardView
-                        card={drawn.card}
-                        reversed={drawn.reversed}
-                        revealed
-                        label={drawn.position}
-                        index={i}
-                        fit="cover"
-                      />
-                    </div>
-                  ))}
-                </div>
-              )}
+              <div className="grid grid-cols-3 gap-2 w-full">
+                {revealedCards.map((drawn, i) => (
+                  <div key={i} className="w-full aspect-[270/450] relative">
+                    <TarotCardView
+                      card={drawn.card}
+                      reversed={drawn.reversed}
+                      revealed
+                      label={drawn.position}
+                      index={i}
+                      fit="cover"
+                    />
+                  </div>
+                ))}
+              </div>
 
               {fortuneResult?.hook_text && (
                 <article className="rounded-2xl gold-border bg-night-900/85 backdrop-blur-sm p-4">
