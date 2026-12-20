@@ -79,6 +79,17 @@ const APK_DOWNLOAD_URL = '/downloads/fate-ai-tarot.apk';
 const PLAY_STORE_URL = 'https://play.google.com/store';
 const MBTI_REGEX = /\b(IN|EN|IS|ES)(TJ|TP|FJ|FP)\b/i;
 
+function sanitizeCoreAnswerText(text: unknown): string {
+  if (typeof text !== 'string') return '';
+  return text
+    .trim()
+    .replace(
+      /^(?:["'“‘\[]*\s*)?(?:[^\n:：]{1,40}에\s*대한\s*)?(?:질문(?:에\s*대한)?\s*)?(?:핵심\s*풀이|핵심풀이|오늘의\s*운세)\s*[:：]\s*/i,
+      ''
+    )
+    .trim();
+}
+
 function detectStandaloneAppEnvironment(): boolean {
   if (typeof window === 'undefined') return false;
   const nav = window.navigator as Navigator & { standalone?: boolean };
@@ -212,6 +223,8 @@ function parseFortunePayload(raw: unknown, questionText = ''): StructuredFortune
         ? nested.hook_text.trim()
         : fallbackHook;
 
+    const rawFact = String(fr.today_fortune_fact ?? nested.today_fortune_fact ?? '');
+
     return {
       hook_text: hookRaw,
       mbti_estimate: mbtiEstimate,
@@ -227,9 +240,7 @@ function parseFortunePayload(raw: unknown, questionText = ''): StructuredFortune
         inner_conflict: String(fr.inner_conflict ?? nested.inner_conflict ?? ''),
         flow_and_warning: String(fr.flow_and_warning ?? nested.flow_and_warning ?? ''),
         action_advice: String(fr.action_advice ?? nested.action_advice ?? ''),
-        today_fortune_fact: String(
-          fr.today_fortune_fact ?? nested.today_fortune_fact ?? ''
-        ),
+        today_fortune_fact: sanitizeCoreAnswerText(rawFact),
       },
     };
   }
@@ -250,7 +261,7 @@ function buildQuestionCoreFallback(questionText: string): string {
   if (!q) {
     return '현재 국면에서 성립 조건과 걸림돌을 먼저 가려내는 것이 핵심입니다.';
   }
-  return `"${q}" 질문에 대한 핵심 판정은 현재 조건의 성립 여부와 막히는 변수를 먼저 분리해 보는 데 있습니다.`;
+  return `지금은 "${q}"의 성립 조건과 막히는 변수를 먼저 분리해 보고, 유리한 타이밍이 열릴 때까지 무리한 확장을 피하는 것이 핵심입니다.`;
 }
 
 function loadSavedSession(): Partial<PersistedSessionState> | null {
@@ -495,11 +506,12 @@ export default function App() {
     if (!fortuneResult) return '';
     const { inner_conflict, flow_and_warning, action_advice, today_fortune_fact } =
       fortuneResult.full_reading;
+    const cleanFact = sanitizeCoreAnswerText(today_fortune_fact);
     return [
       inner_conflict ? `[현재 상황과 기질·카드 충돌]\n${inner_conflict}` : '',
       flow_and_warning ? `[앞으로의 전개와 현실 경고]\n${flow_and_warning}` : '',
       action_advice ? `[현실적 대응]\n${action_advice}` : '',
-      today_fortune_fact ? `[질문에 대한 핵심풀이]\n${today_fortune_fact}` : '',
+      cleanFact ? `[질문에 대한 핵심풀이]\n${cleanFact}` : '',
     ]
       .filter(Boolean)
       .join('\n\n');
@@ -509,6 +521,7 @@ export default function App() {
     if (!sajuResult) return '';
     const { inner_conflict, flow_and_warning, action_advice, today_fortune_fact } =
       sajuResult.full_reading;
+    const cleanFact = sanitizeCoreAnswerText(today_fortune_fact);
     return [
       sajuResult.mbti_estimate
         ? `[원국 기질 근접 추정: ${sajuResult.mbti_estimate}]${sajuResult.mbti_rationale ? `\n추정 근거: ${sajuResult.mbti_rationale}` : ''}${sajuResult.mbti_twist ? `\n반전 포인트: ${sajuResult.mbti_twist}` : ''}`
@@ -517,7 +530,7 @@ export default function App() {
       inner_conflict ? `[현재 명식·상황 진단]\n${inner_conflict}` : '',
       flow_and_warning ? `[앞으로의 흐름과 분기점]\n${flow_and_warning}` : '',
       action_advice ? `[현실적 대응]\n${action_advice}` : '',
-      today_fortune_fact ? `[질문에 대한 핵심풀이]\n${today_fortune_fact}` : '',
+      cleanFact ? `[질문에 대한 핵심풀이]\n${cleanFact}` : '',
     ]
       .filter(Boolean)
       .join('\n\n');
@@ -756,7 +769,7 @@ export default function App() {
       );
 
       const parsed = parseFortunePayload(responseData, trimmedQuestion);
-      const apiFact = parsed.full_reading.today_fortune_fact?.trim();
+      const apiFact = sanitizeCoreAnswerText(parsed.full_reading.today_fortune_fact);
 
       setSajuResult({
         ...parsed,
@@ -833,6 +846,9 @@ export default function App() {
   const kaiReader = readers[1] ?? readers[0];
   const isQuestionStage = stage === 'question';
   const hasQuestion = Boolean(question.trim());
+
+  const tarotCoreFact = sanitizeCoreAnswerText(fortuneResult?.full_reading.today_fortune_fact);
+  const sajuCoreFact = sanitizeCoreAnswerText(sajuResult?.full_reading.today_fortune_fact);
 
   return (
     <div
@@ -1580,13 +1596,13 @@ export default function App() {
                         </p>
                       </div>
 
-                      {fortuneResult.full_reading.today_fortune_fact && (
+                      {tarotCoreFact && (
                         <div className="pt-3 border-t border-gold-500/25">
                           <h3 className="text-xs font-serif font-bold text-gold-400 mb-1">
                             질문에 대한 핵심풀이
                           </h3>
                           <p className="text-xs sm:text-sm text-gold-100/95 leading-[1.7] font-serif whitespace-pre-wrap">
-                            {fortuneResult.full_reading.today_fortune_fact}
+                            {tarotCoreFact}
                           </p>
                         </div>
                       )}
@@ -1733,13 +1749,13 @@ export default function App() {
                       </p>
                     </div>
 
-                    {sajuResult.full_reading.today_fortune_fact && (
+                    {sajuCoreFact && (
                       <div className="pt-3 border-t border-gold-500/25">
                         <h3 className="text-xs font-serif font-bold text-gold-400 mb-1">
                           질문에 대한 핵심풀이
                         </h3>
                         <p className="text-xs sm:text-sm text-gold-100/95 leading-[1.7] font-serif whitespace-pre-wrap">
-                          {sajuResult.full_reading.today_fortune_fact}
+                          {sajuCoreFact}
                         </p>
                       </div>
                     )}
