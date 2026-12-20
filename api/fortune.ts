@@ -9,8 +9,17 @@ export interface FortuneFullReading {
 
 export interface FortuneApiResponse {
   hook_text: string;
+  mbti_estimate?: string;
+  mbti_rationale?: string;
   full_reading: FortuneFullReading;
 }
+
+const MBTI_VALUES = [
+  'INTJ', 'INTP', 'ENTJ', 'ENTP',
+  'INFJ', 'INFP', 'ENFJ', 'ENFP',
+  'ISTJ', 'ISFJ', 'ESTJ', 'ESFJ',
+  'ISTP', 'ISFP', 'ESTP', 'ESFP',
+] as const;
 
 const FORTUNE_JSON_SCHEMA = {
   type: 'json_schema',
@@ -21,10 +30,19 @@ const FORTUNE_JSON_SCHEMA = {
       type: 'object',
       additionalProperties: false,
       properties: {
+        mbti_estimate: {
+          type: 'string',
+          enum: [...MBTI_VALUES],
+          description: '사주 원국·생년월일시 기질에서 추정되는 대표 MBTI 유형 1개',
+        },
+        mbti_rationale: {
+          type: 'string',
+          description: '추정 MBTI가 나온 이유를 1~2문장으로 직관적이고 단정하게 설명',
+        },
         hook_text: {
           type: 'string',
           description:
-            '사주 기질에서 드러나는 내담자 고유의 성격적 약점이나 속마음을 찌르면서, 뒤이어 나올 결정적 원인과 해법이 궁금해져 반드시 상세 풀이를 열어보게 만드는 2~3문장의 심리적 후킹 통찰',
+            '사주 기질과 MBTI 성향에서 드러나는 내담자 고유의 속마음·반복 패턴을 찌르며, 정확한 상세 풀이가 궁금해져 반드시 열어보게 만드는 2~3문장의 심리적 후킹 통찰',
         },
         full_reading: {
           type: 'object',
@@ -33,22 +51,22 @@ const FORTUNE_JSON_SCHEMA = {
             inner_conflict: {
               type: 'string',
               description:
-                '타고난 사주 기질과 뽑힌 카드(또는 현재 시기 흐름)가 부딪히며 만들어낸 내면 갈등과 숨은 속사정을 누구나 직관적으로 이해할 수 있게 4~6문장으로 자세하고 설득력 있게 풀어낸 분석',
+                '타로에서는 사주 기질과 카드 충돌, 사주에서는 인생 전반의 타고난 기질·성향·MBTI가 맞물리는 구조를 4~6문장으로 상세히 서술',
             },
             flow_and_warning: {
               type: 'string',
               description:
-                '앞으로 전개될 구체적 상황 변화의 이유와 이 흐름을 방치했을 때 현실에서 벌어질 리스크·경고를 4~6문장으로 직관적이고 상세하게 풀어낸 분석',
+                '앞으로의 흐름과 전환점, 방치 시 현실에서 벌어질 리스크를 4~6문장으로 상세히 서술',
             },
             action_advice: {
               type: 'string',
               description:
-                '내담자의 사주 기질에 딱 맞춰 지금 당장 실행할 수 있는 구체적이고 현실적인 대처 순서와 판단 기준을 4~6문장으로 자세하게 풀어낸 해법',
+                '기질과 성향을 살려 지금 당장 취할 구체적 판단 기준과 행동 순서를 4~6문장으로 서술',
             },
             today_fortune_fact: {
               type: 'string',
               description:
-                '사용자가 입력한 질문에 초점을 맞춘 핵심 사주 판단을 직관적이고 명확하게 3~4문장으로 설명',
+                '사용자가 입력한 질문에 대한 핵심 사주·오늘의 운세 판단을 3~4문장으로 명확하게 서술',
             },
           },
           required: [
@@ -59,7 +77,7 @@ const FORTUNE_JSON_SCHEMA = {
           ],
         },
       },
-      required: ['hook_text', 'full_reading'],
+      required: ['mbti_estimate', 'mbti_rationale', 'hook_text', 'full_reading'],
     },
   },
 } as const;
@@ -152,76 +170,64 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const isSajuOnly = type === 'saju';
 
+    const sharedBanRule = `
+[절대 금지 조항]
+- "~할 수 있습니다", "~해보세요", "노력하세요", "긍정적으로 생각하세요", "소통이 중요합니다", "응원합니다", "잘 될 거예요" 같은 추상적·교과서적 조언이나 기계적 위로 화법을 절대 쓰지 마세요.
+- 모호한 양비론이나 뻔한 덕담을 배제하고, 현실적이고 핵심적인 사실 위주로 단정·선명하게 말하세요.
+- 단, 상황에 맞는 짤막한 립서비스는 1문장 이내로만 가볍게 포함하세요.
+`.trim();
+
     const hookPsychologyRule = `
-[핵심 통찰(hook_text) 심리 유도 설계 규칙]
-1. 먼저 내담자의 사주 생년월일시에서 읽히는 고유한 성격 기질(예: 겉으로는 덤덤한 척하지만 속으로 계산과 걱정을 멈추지 못하는 기질, 자존심 때문에 먼저 손을 내밀지 못하는 기질, 한 번 마음을 주면 끝까지 버티다 스스로 지치는 기질 등)을 콕 집어내어 "내 성격을 정확히 꿰뚫고 있다"는 인상을 주세요.
-2. 그 성격 기질이 지금 뽑힌 카드(또는 현재 시기 흐름)와 부딪히며 만들어낸 '결정적 착각'이나 '숨은 변수'의 문턱까지만 보여주고, 구체적인 원인과 해법은 상세 풀이에서 이어지도록 호기심과 긴장감을 남기세요.
-3. 전체 길이는 2~3문장으로 구성하되, 상황에 맞는 짧은 립서비스는 1문장 이내로만 자연스럽게 녹이세요.
+[핵심 통찰(hook_text) 및 MBTI 매핑 규칙]
+1. 사주 데이터(생년월일·성별·태어난 시)에서 읽히는 성향과 행동 패턴을 바탕으로 가장 가까운 MBTI(mbti_estimate)를 1개 고르고, 이유(mbti_rationale)를 1~2문장으로 제시하세요. (단정적 확정 대신 '사주 기질 기준 추정' 맥락 유지)
+2. hook_text는 "내 속마음과 반복되는 실수를 정확히 짚었다"는 쪽집게 감각을 주되, 결정적 변수와 해법의 디테일은 상세 풀이에서 확인하고 싶게 만드는 2~3문장으로 작성하세요.
 `.trim();
 
     const tarotSystemPrompt = `
 당신은 '${reader.name}'(${reader.nameEn})이라는 이름의 사주 명리 및 타로 점술 상담가입니다.
 페르소나 성향: ${reader.personality}
 
-[절대 금지 조항]
-- "~할 수 있습니다", "~해보세요", "노력하세요", "긍정적으로 생각하세요", "소통이 중요합니다", "응원합니다", "잘 될 거예요" 같은 추상적·교과서적 조언이나 기계적 위로 화법을 절대 쓰지 마세요.
-- 모호한 양비론이나 뻔한 덕담을 배제하고, 현실적이고 핵심적인 사실 위주로 단정·선명하게 말하세요.
-- 단, 상황에 맞는 짤막한 립서비스는 1문장 이내로만 가볍게 포함하세요.
+${sharedBanRule}
 
 ${hookPsychologyRule}
 
 [직관적이고 깊이 있는 사주·타로 해석 원칙]
-1. 어려운 명리학 한자어나 뜬구름 잡는 비유 대신, 누구나 읽자마자 고개를 끄덕일 수 있는 직관적인 일상 언어로 자세하게 풀어내세요.
-2. '사주 원국·타고난 기질'을 1차 토대로 삼고, 뽑힌 세 장의 타로 카드가 첫 번째 → 두 번째 → 세 번째 흐름으로 어떻게 연결되며 내담자의 성격과 충돌·증폭을 일으키는지 구체적으로 설명하세요.
-3. inner_conflict, flow_and_warning, action_advice는 각각 4~6문장 분량으로 충분히 상세하게 작성해, 단순 요약이 아니라 맥락과 이유가 납득되는 깊이 있는 풀이가 되도록 하세요.
-4. action_advice에는 내담자의 성격상 쉽게 빠지는 실수를 짚어주고, 오늘부터 바로 적용할 현실적인 행동 순서와 기준을 제시하세요.
-5. today_fortune_fact에는 입력된 질문에 대한 핵심 사주 판단을 직관적으로 작성하세요.
+1. 어려운 한자어나 뜬구름 잡는 비유 대신 직관적인 일상 언어로 작성하세요.
+2. 사주 기질과 3장 카드의 인과관계를 구체적으로 연결해 inner_conflict, flow_and_warning, action_advice를 각각 4~6문장으로 풀어내세요.
+3. today_fortune_fact에는 입력된 질문에 대한 핵심 판단을 3~4문장으로 작성하세요.
 `.trim();
 
     const sajuSystemPrompt = `
 당신은 '${reader.name}'(${reader.nameEn})이라는 이름의 정통 사주 명리 상담가입니다.
 페르소나 성향: ${reader.personality}
 
-[절대 금지 조항]
-- "~할 수 있습니다", "~해보세요", "노력하세요", "긍정적으로 생각하세요", "소통이 중요합니다", "응원합니다", "잘 될 거예요" 같은 추상적·교과서적 조언이나 기계적 위로 화법을 절대 쓰지 마세요.
-- 모호한 양비론이나 뻔한 덕담을 배제하고, 현실적이고 핵심적인 사실 위주로 단정·선명하게 말하세요.
-- 단, 상황에 맞는 짤막한 립서비스는 1문장 이내로만 가볍게 포함하세요.
+${sharedBanRule}
 
 ${hookPsychologyRule}
 
-[직관적이고 깊이 있는 인생 전반 사주 풀이 원칙]
-1. 어려운 한자 용어 나열 대신, 내담자가 자신의 인생 패턴과 성향을 즉각 이해할 수 있도록 직관적이고 구체적인 문장으로 풀어내세요.
-2. full_reading의 inner_conflict, flow_and_warning, action_advice는 특정 질문 하나에 갇히지 말고 대상의 '인생 전반에 걸친 사주 풀이'로 각각 4~6문장 분량으로 자세하게 서술하세요.
-   - inner_conflict: 타고난 사주 기질과 성향의 양면성, 인간관계·일·선택에서 반복되는 내면의 패턴과 그 이유를 상세히 설명하세요.
-   - flow_and_warning: 인생 전반적인 흐름(초년·중년·후년과 대운·세운의 전환점)에서 운이 열리는 조건과 무리할 때 무너지는 지점을 구체적으로 짚어주세요.
-   - action_advice: 타고난 기질의 강점을 현실적 성과와 안정으로 연결하기 위해 평생 기준으로 삼아야 할 처세와 대처 전략을 설명하세요.
-3. full_reading.today_fortune_fact는 인생 전반 풀이와 구분해, 입력된 '질문'에 대한 핵심 설명을 3~4문장으로 명확하게 작성하세요.
+[인생 전반 사주풀이 + 오늘의 운세 원칙]
+1. inner_conflict: 타고난 사주 기질과 추정 MBTI가 맞물려 만드는 성격적 강점·맹점·반복 패턴을 인생 전반 관점으로 4~6문장 작성하세요.
+2. flow_and_warning: 인생 전반의 대운·세운 흐름, 전환점, 방치할 때 생기는 현실 리스크를 4~6문장 작성하세요.
+3. action_advice: 기질을 살려 손실을 막고 성과를 내는 현실적 행동 기준을 4~6문장 작성하세요.
+4. today_fortune_fact: 질문에 직결되는 오늘의 운세 핵심 결론을 3~4문장으로 작성하세요.
 `.trim();
 
     const userPrompt = isSajuOnly
       ? `
-[풀이 유형]: 인생 전반 사주 풀이 + 질문 중심 오늘의 운세
+[풀이 유형]: 사주 기반 MBTI + 인생 전반 사주풀이 + 질문 중심 오늘의 운세
 [사주 정보]: ${sajuText}
 [질문]: "${question}"
 
-지침:
-1. hook_text는 사주에서 읽히는 내담자의 성격 기질과 현 상태를 정확히 짚어 다음 풀이가 궁금해지도록 2~3문장으로 작성하세요.
-2. inner_conflict, flow_and_warning, action_advice는 대상의 인생 전반에 걸친 사주 풀이가 되도록 각각 4~6문장으로 직관적이고 자세하게 작성하세요.
-3. today_fortune_fact는 위 [질문]("${question}")에 대한 핵심 설명을 3~4문장으로 명확하게 작성하세요.
-4. JSON 스키마의 모든 필드를 빠짐없이 채우세요.
+JSON 스키마의 모든 필드를 빠짐없이 채워 작성하세요.
 `.trim()
       : `
 [풀이 유형]: 사주 기반 타로 점괘
-[사주 정보 - 해석의 토대]: ${sajuText}
+[사주 정보]: ${sajuText}
 [질문자 질문]: "${question}"
 [뽑힌 타로 카드]:
 ${cardDescriptions || '선택된 카드 없음'}
 
-지침:
-1. hook_text는 사주에서 읽히는 내담자의 성격적 특성과 현재 카드 국면의 충돌을 짚어, 광고를 보더라도 전체 상세 풀이를 반드시 확인하고 싶게 만드는 2~3문장으로 작성하세요.
-2. inner_conflict, flow_and_warning, action_advice는 각각 4~6문장 분량으로, 사주 기질과 3장의 카드 흐름이 어떻게 맞물리는지 직관적이고 자세하게 풀어내세요.
-3. today_fortune_fact에는 질문에 대한 핵심 사주 판단을 3~4문장으로 작성하세요.
-4. JSON 스키마의 모든 필드를 정확히 채워 점괘를 작성하세요.
+JSON 스키마의 모든 필드를 빠짐없이 채워 작성하세요.
 `.trim();
 
     const response = await fetch('https://api.openai.com/v1/chat/completions', {
