@@ -45,6 +45,7 @@ interface StructuredFortuneResult {
   hook_text: string;
   mbti_estimate?: string;
   mbti_rationale?: string;
+  mbti_twist?: string;
   full_reading: FortuneFullReading;
 }
 
@@ -200,6 +201,12 @@ function parseFortunePayload(raw: unknown, questionText = ''): StructuredFortune
       fr.mbti_rationale ??
       '';
 
+    const mbtiTwistRaw =
+      nested.mbti_twist ??
+      nested.mbtiTwist ??
+      fr.mbti_twist ??
+      '';
+
     const hookRaw =
       typeof nested.hook_text === 'string' && nested.hook_text.trim()
         ? nested.hook_text.trim()
@@ -211,6 +218,10 @@ function parseFortunePayload(raw: unknown, questionText = ''): StructuredFortune
       mbti_rationale:
         typeof mbtiRationaleRaw === 'string' && mbtiRationaleRaw.trim()
           ? mbtiRationaleRaw.trim()
+          : undefined,
+      mbti_twist:
+        typeof mbtiTwistRaw === 'string' && mbtiTwistRaw.trim()
+          ? mbtiTwistRaw.trim()
           : undefined,
       full_reading: {
         inner_conflict: String(fr.inner_conflict ?? nested.inner_conflict ?? ''),
@@ -500,7 +511,7 @@ export default function App() {
       sajuResult.full_reading;
     return [
       sajuResult.mbti_estimate
-        ? `[원국 기질 근접 추정: ${sajuResult.mbti_estimate}]${sajuResult.mbti_rationale ? `\n${sajuResult.mbti_rationale}` : ''}`
+        ? `[원국 기질 근접 추정: ${sajuResult.mbti_estimate}]${sajuResult.mbti_rationale ? `\n추정 근거: ${sajuResult.mbti_rationale}` : ''}${sajuResult.mbti_twist ? `\n반전 포인트: ${sajuResult.mbti_twist}` : ''}`
         : '',
       sajuResult.hook_text ? `[사주 본원 핵심]\n${sajuResult.hook_text}` : '',
       inner_conflict ? `[현재 명식·상황 진단]\n${inner_conflict}` : '',
@@ -762,7 +773,16 @@ export default function App() {
     const shareBody = isSajuStage
       ? isSajuFullReadingOpen
         ? sajuFullReadingText
-        : `${sajuResult?.mbti_estimate ? `[원국 기질 근접 추정: ${sajuResult.mbti_estimate}]\n` : ''}${sajuResult?.hook_text ?? ''}`.trim()
+        : [
+            sajuResult?.mbti_estimate
+              ? `[원국 기질 근접 추정: ${sajuResult.mbti_estimate}]`
+              : '',
+            sajuResult?.mbti_rationale ? `추정 근거: ${sajuResult.mbti_rationale}` : '',
+            sajuResult?.mbti_twist ? `반전 포인트: ${sajuResult.mbti_twist}` : '',
+            sajuResult?.hook_text ?? '',
+          ]
+            .filter(Boolean)
+            .join('\n')
       : isFullReadingOpen
         ? `${fortuneResult?.hook_text ?? ''}\n\n${fullReadingText}`.trim()
         : (fortuneResult?.hook_text ?? '');
@@ -818,7 +838,6 @@ export default function App() {
     >
       <Starfield />
 
-      {/* 화면 최상단 고정 헤더: 홈버튼 / 소리 온오프 / 전체 메뉴 버튼 */}
       <header className="fixed top-0 inset-x-0 z-30 bg-night-950/85 backdrop-blur-md border-b border-gold-500/15">
         <div className="w-full max-w-[430px] mx-auto flex items-center justify-between px-4 py-2.5">
           <div className="flex items-center gap-2 cursor-pointer" onClick={goHome}>
@@ -862,7 +881,6 @@ export default function App() {
         </div>
       </header>
 
-      {/* 우측 상단 메뉴 드로어 */}
       {isMenuOpen && (
         <div
           onClick={() => setIsMenuOpen(false)}
@@ -917,7 +935,6 @@ export default function App() {
         </div>
       )}
 
-      {/* 앱 다운로드 / 운영 정책 안내 모달 */}
       {activeInfoModal && (
         <div
           onClick={() => setActiveInfoModal(null)}
@@ -1022,7 +1039,6 @@ export default function App() {
         </div>
       )}
 
-      {/* 모바일 앱 프레임 컨테이너 */}
       <div className="relative z-10 w-full max-w-[430px] mx-auto flex-1 flex flex-col pt-14 min-h-0">
         <main
           style={{ WebkitOverflowScrolling: 'touch' }}
@@ -1030,7 +1046,6 @@ export default function App() {
             isQuestionStage ? 'pb-2 overflow-hidden' : 'pb-6'
           }`}
         >
-          {/* 1단계: 점술가 선택 + 사주 입력폼 + 고민 입력 */}
           {stage === 'question' && (
             <section className="mt-1 animate-fade-in-up space-y-2">
               <div className="relative w-full aspect-[1024/490] overflow-hidden rounded-2xl border border-gold-500/35 shadow-xl shadow-black/40">
@@ -1260,7 +1275,6 @@ export default function App() {
             </section>
           )}
 
-          {/* 셔플 중 */}
           {stage === 'shuffle' && (
             <section className="mt-20 flex flex-col items-center animate-fade-in">
               <div className="flex gap-2 mb-8">
@@ -1284,7 +1298,6 @@ export default function App() {
             </section>
           )}
 
-          {/* 2단계: 카드 선택 */}
           {stage === 'select' && (
             <section className="flex flex-col gap-3.5 w-full pt-1 animate-fade-in-up">
               <div>
@@ -1406,7 +1419,6 @@ export default function App() {
             </section>
           )}
 
-          {/* 카드 개별 선택 팝업 */}
           {revealingIndex !== null && revealingItem && (
             <div
               onClick={handlePopupClick}
@@ -1462,7 +1474,6 @@ export default function App() {
             </div>
           )}
 
-          {/* 로딩 */}
           {stage === 'loading' && (
             <section className="mt-12 flex flex-col items-center animate-fade-in">
               <div className="relative w-16 h-16 mb-4">
@@ -1477,7 +1488,6 @@ export default function App() {
             </section>
           )}
 
-          {/* 타로 결과 화면 (독립 2버튼) */}
           {stage === 'result' && (
             <section className="mt-4 animate-fade-in-up space-y-3.5">
               <div className="text-center mb-2">
@@ -1632,7 +1642,6 @@ export default function App() {
             </section>
           )}
 
-          {/* 사주풀이 결과 화면 (독립 2버튼: 원국 기질 근접 추정 -> 사주 본원 핵심 -> 상세풀이 광고 게이트) */}
           {stage === 'saju-result' && sajuResult && (
             <section className="mt-4 animate-fade-in-up space-y-3.5">
               <div className="text-center mb-2">
@@ -1645,8 +1654,8 @@ export default function App() {
                 </p>
               </div>
 
-              <article className="rounded-2xl gold-border bg-night-900/90 backdrop-blur-sm p-4">
-                <div className="flex items-center justify-between gap-2 mb-1.5">
+              <article className="rounded-2xl gold-border bg-night-900/90 backdrop-blur-sm p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-serif text-gold-400">
                     원국 기질 근접 추정 · I/E 체감 상이 가능
                   </span>
@@ -1654,10 +1663,26 @@ export default function App() {
                     {sajuResult.mbti_estimate || '분석 대기'}
                   </span>
                 </div>
-                <p className="text-xs sm:text-sm text-gold-100/95 font-serif leading-relaxed">
-                  {sajuResult.mbti_rationale ||
-                    '생년월일시 기질 기준 참고 추정치이며, 실제 대인 성향(I/E)은 체감과 다를 수 있습니다.'}
-                </p>
+
+                <div className="rounded-xl bg-night-950/60 border border-gold-500/20 p-3">
+                  <p className="text-[10.5px] font-serif font-bold text-gold-300 mb-1">
+                    추정 근거
+                  </p>
+                  <p className="text-xs sm:text-sm text-gold-100/95 font-serif leading-relaxed">
+                    {sajuResult.mbti_rationale ||
+                      '생년월일시 기질과 사고·판단 결을 기준으로 잡은 근접 추정치입니다.'}
+                  </p>
+                </div>
+
+                <div className="rounded-xl bg-mystic-500/10 border border-gold-400/30 p-3">
+                  <p className="text-[10.5px] font-serif font-bold text-gold-200 mb-1">
+                    반전 포인트 (체감과 달라질 수 있는 지점)
+                  </p>
+                  <p className="text-xs sm:text-sm text-mystic-200 font-serif leading-relaxed">
+                    {sajuResult.mbti_twist ||
+                      '원국 흐름과 실제 대인 배터리(I/E)는 다를 수 있으며, 압박 구간에서만 계획형(J) 모드가 강하게 작동할 수 있습니다.'}
+                  </p>
+                </div>
               </article>
 
               {sajuResult.hook_text && (
