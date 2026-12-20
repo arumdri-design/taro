@@ -87,7 +87,26 @@ const CARDS_PER_ROW = 8;
 
 const APK_DOWNLOAD_URL = '/downloads/fate-ai-tarot.apk';
 const PLAY_STORE_URL = 'https://play.google.com/store';
-const MBTI_REGEX = /\b(IN|EN|IS|ES)(TJ|TP|FJ|FP)\b/i;
+const MBTI_EXACT_REGEX = /\b(IN|EN|IS|ES)(TJ|TP|FJ|FP)\b/i;
+
+const MBTI_AXIS_LABELS = {
+  EI: {
+    E: 'E · 외향(대외 확장·표현)',
+    I: 'I · 내향(내면 수렴·선별)',
+  },
+  SN: {
+    S: 'S · 감각(현실·사실·검증)',
+    N: 'N · 직관(구조·맥락·가능성)',
+  },
+  TF: {
+    T: 'T · 사고(기준·인과·효율)',
+    F: 'F · 감정(조화·온도·합의)',
+  },
+  JP: {
+    J: 'J · 판단(틀 고정·마무리·일관)',
+    P: 'P · 인식(변수 개방·유연 대응)',
+  },
+} as const;
 
 const MBTI_TRAIT_GUIDE: Record<string, MbtiTraitGuide> = {
   INTJ: {
@@ -322,10 +341,38 @@ function getCardBriefInfo(card: TarotCard | undefined, reversed: boolean) {
   return { keywords, meaning };
 }
 
-function normalizeMbtiCode(raw: unknown): string | undefined {
+/**
+ * 명시적 MBTI 필드만 엄격하게 검증합니다.
+ * 본문/문장 전체에서 첫 정규식 매치를 낚아채지 않아 오판률을 낮춥니다.
+ */
+function parseExplicitMbtiCode(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined;
-  const match = raw.toUpperCase().match(MBTI_REGEX);
-  return match ? match[0].toUpperCase() : undefined;
+  const trimmed = raw.trim().toUpperCase();
+  if (!trimmed) return undefined;
+  const exact = trimmed.match(new RegExp(`^${MBTI_EXACT_REGEX.source}$`, 'i'));
+  if (exact) return exact[0].toUpperCase();
+  const tagged = trimmed.match(/(?:MBTI|유형|성향)\s*[:=\-]?\s*(IN|EN|IS|ES)(TJ|TP|FJ|FP)\b/i);
+  if (tagged) {
+    const code = tagged[0].match(MBTI_EXACT_REGEX);
+    return code ? code[0].toUpperCase() : undefined;
+  }
+  return undefined;
+}
+
+function buildAxisBreakdown(code: string | undefined) {
+  if (!code || code.length !== 4) return null;
+  const [ei, sn, tf, jp] = code.split('') as [
+    'E' | 'I',
+    'S' | 'N',
+    'T' | 'F',
+    'J' | 'P',
+  ];
+  return [
+    MBTI_AXIS_LABELS.EI[ei],
+    MBTI_AXIS_LABELS.SN[sn],
+    MBTI_AXIS_LABELS.TF[tf],
+    MBTI_AXIS_LABELS.JP[jp],
+  ].filter(Boolean);
 }
 
 function parseFortunePayload(raw: unknown, questionText = ''): StructuredFortuneResult {
@@ -344,11 +391,10 @@ function parseFortunePayload(raw: unknown, questionText = ''): StructuredFortune
     try {
       return parseFortunePayload(JSON.parse(cleaned), q);
     } catch {
-      const mbtiFromText = normalizeMbtiCode(cleaned);
       const safeText = sanitizePastYearLead(cleaned, currentYear);
       return {
         hook_text: fallbackHook,
-        mbti_estimate: mbtiFromText,
+        mbti_estimate: parseExplicitMbtiCode(cleaned),
         full_reading: {
           inner_conflict: safeText,
           flow_and_warning: safeText,
@@ -371,13 +417,11 @@ function parseFortunePayload(raw: unknown, questionText = ''): StructuredFortune
     const fr = (nested.full_reading ?? {}) as Record<string, unknown>;
 
     const mbtiEstimate =
-      normalizeMbtiCode(nested.mbti_estimate) ??
-      normalizeMbtiCode(nested.mbti) ??
-      normalizeMbtiCode(nested.mbtiType) ??
-      normalizeMbtiCode(nested.saju_mbti) ??
-      normalizeMbtiCode(fr.mbti_estimate) ??
-      normalizeMbtiCode(nested.hook_text) ??
-      normalizeMbtiCode(fr.inner_conflict);
+      parseExplicitMbtiCode(nested.mbti_estimate) ??
+      parseExplicitMbtiCode(nested.mbti) ??
+      parseExplicitMbtiCode(nested.mbtiType) ??
+      parseExplicitMbtiCode(nested.saju_mbti) ??
+      parseExplicitMbtiCode(fr.mbti_estimate);
 
     const mbtiRationaleRaw =
       nested.mbti_rationale ??
@@ -561,8 +605,9 @@ export default function App() {
     [sajuCalendar, sajuYear, sajuMonth, sajuDay, sajuHour]
   );
 
-  const activeMbtiCode = normalizeMbtiCode(sajuResult?.mbti_estimate);
+  const activeMbtiCode = parseExplicitMbtiCode(sajuResult?.mbti_estimate);
   const activeMbtiGuide = activeMbtiCode ? MBTI_TRAIT_GUIDE[activeMbtiCode] : undefined;
+  const activeMbtiAxes = useMemo(() => buildAxisBreakdown(activeMbtiCode), [activeMbtiCode]);
 
   useEffect(() => {
     document.title = APP_TITLE;
@@ -747,7 +792,16 @@ export default function App() {
     );
     const mbtiSection = activeMbtiCode
       ? activeMbtiGuide
-        ? `[성향 유형: ${activeMbtiCode} · ${activeMbtiGuide.title}]\n핵심 결: ${activeMbtiGuide.summary}\n강점: ${activeMbtiGuide.strengths}\n주의할 점: ${activeMbtiGuide.blindSpots}\n일·관계 패턴: ${activeMbtiGuide.workAndLove}`
+        ? [
+            `[성향 유형: ${activeMbtiCode} · ${activeMbtiGuide.title}]`,
+            activeMbtiAxes ? `4축 구분: ${activeMbtiAxes.join(' / ')}` : '',
+            `핵심 결: ${activeMbtiGuide.summary}`,
+            `강점: ${activeMbtiGuide.strengths}`,
+            `주의할 점: ${activeMbtiGuide.blindSpots}`,
+            `일·관계 패턴: ${activeMbtiGuide.workAndLove}`,
+          ]
+            .filter(Boolean)
+            .join('\n')
         : `[성향 유형: ${activeMbtiCode}]`
       : '';
 
@@ -763,7 +817,7 @@ export default function App() {
     ]
       .filter(Boolean)
       .join('\n\n');
-  }, [sajuResult, activeMbtiCode, activeMbtiGuide, currentYear]);
+  }, [sajuResult, activeMbtiCode, activeMbtiGuide, activeMbtiAxes, currentYear]);
 
   const goHome = useCallback(() => {
     detailAd.cancelAd();
@@ -983,13 +1037,8 @@ export default function App() {
       return;
     }
 
-    const lockedMbtiFromPrev =
-      sajuResult && sajuSignature === currentSajuSignature
-        ? sajuResult.mbti_estimate
-        : undefined;
-
     const previousStage = stage;
-    setLoadingLabel('사주 명식과 근접 성향을 분석하고 있습니다...');
+    setLoadingLabel('사주 성향 4축(E/I·S/N·T/F·J/P)을 분석하고 있습니다...');
     setStage('loading');
 
     try {
@@ -997,6 +1046,7 @@ export default function App() {
         input: SajuInput & {
           readingMode: 'fundamental_saju_with_today_fact';
           todayQuestion?: string;
+          mbtiAxisRubric?: typeof MBTI_AXIS_LABELS;
         },
         r: Reader,
         key: string
@@ -1005,6 +1055,7 @@ export default function App() {
           ...saju,
           readingMode: 'fundamental_saju_with_today_fact',
           todayQuestion: trimmedQuestion,
+          mbtiAxisRubric: MBTI_AXIS_LABELS,
         },
         reader,
         apiKey
@@ -1018,7 +1069,7 @@ export default function App() {
 
       setSajuResult({
         ...parsed,
-        mbti_estimate: lockedMbtiFromPrev || parsed.mbti_estimate,
+        mbti_estimate: parsed.mbti_estimate,
         full_reading: {
           ...parsed.full_reading,
           today_fortune_fact: apiFact || buildQuestionCoreFallback(trimmedQuestion),
@@ -1056,6 +1107,7 @@ export default function App() {
             activeMbtiCode
               ? `[성향 유형: ${activeMbtiCode}${activeMbtiGuide ? ` · ${activeMbtiGuide.title}` : ''}]`
               : '',
+            activeMbtiAxes ? `4축 구분: ${activeMbtiAxes.join(' / ')}` : '',
             activeMbtiGuide ? `핵심 결: ${activeMbtiGuide.summary}` : '',
             activeMbtiGuide ? `강점: ${activeMbtiGuide.strengths}` : '',
             activeMbtiGuide ? `주의할 점: ${activeMbtiGuide.blindSpots}` : '',
@@ -1947,6 +1999,19 @@ export default function App() {
                     {activeMbtiCode || '분석 대기'}
                   </span>
                 </div>
+
+                {activeMbtiAxes && (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {activeMbtiAxes.map((axisLabel) => (
+                      <div
+                        key={axisLabel}
+                        className="rounded-lg bg-night-950/75 border border-gold-500/20 px-2.5 py-1.5 text-[11px] font-serif text-gold-200/95"
+                      >
+                        {axisLabel}
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 {activeMbtiGuide ? (
                   <div className="space-y-2">
