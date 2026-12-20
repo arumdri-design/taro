@@ -81,13 +81,17 @@ const MBTI_REGEX = /\b(IN|EN|IS|ES)(TJ|TP|FJ|FP)\b/i;
 
 function sanitizeCoreAnswerText(text: unknown): string {
   if (typeof text !== 'string') return '';
-  return text
-    .trim()
-    .replace(
-      /^(?:["'“‘\[]*\s*)?(?:[^\n:：]{1,40}에\s*대한\s*)?(?:질문(?:에\s*대한)?\s*)?(?:핵심\s*풀이|핵심풀이|오늘의\s*운세)\s*[:：]\s*/i,
-      ''
-    )
-    .trim();
+  let result = text.trim();
+  const prefixPattern =
+    /^(?:["'“‘\[]*\s*)?(?:[^\n:：,]{1,40}에\s*대한\s*)?(?:질문(?:에\s*대한)?\s*)?(?:핵심\s*풀이|핵심풀이|오늘의\s*운세|결론(?:은)?)\s*(?:[:：]|,|\s+[-–—])\s*/i;
+
+  for (let i = 0; i < 3; i++) {
+    const next = result.replace(prefixPattern, '').trim();
+    if (next === result) break;
+    result = next;
+  }
+
+  return result;
 }
 
 function detectStandaloneAppEnvironment(): boolean {
