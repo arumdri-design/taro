@@ -22,6 +22,24 @@ const MBTI_VALUES = [
   'ISTP', 'ISFP', 'ESTP', 'ESFP',
 ] as const;
 
+function getKoreaDateInfo(): { label: string; year: number } {
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat('ko-KR', {
+    timeZone: 'Asia/Seoul',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    weekday: 'long',
+  }).formatToParts(now);
+
+  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  const yearNum = Number(String(map.year ?? '').replace(/\D/g, '')) || 2026;
+  return {
+    label: `${map.year ?? `${yearNum}년`} ${map.month ?? ''} ${map.day ?? ''} (${map.weekday ?? ''})`.trim(),
+    year: yearNum,
+  };
+}
+
 function sanitizeCoreAnswerText(text: unknown): string {
   if (typeof text !== 'string') return '';
   let result = text.trim();
@@ -35,6 +53,25 @@ function sanitizeCoreAnswerText(text: unknown): string {
   }
 
   return result;
+}
+
+function sanitizePastYearLead(text: unknown, currentYear: number): string {
+  if (typeof text !== 'string') return '';
+  const leadRegex =
+    /(?:^|(?<=[.!?]\s*)|\n)(?:지난\s*)?(?:19\d\d|20\d\d)년(?:\s*(?:에는|엔|부터|까지|상반기|하반기|초|중반|말|전후))?(?:[,:\s]+|$)/g;
+
+  const cleaned = text.replace(leadRegex, (match, offset: number) => {
+    const yearMatch = match.match(/(19\d\d|20\d\d)/);
+    const year = yearMatch ? Number(yearMatch[1]) : currentYear;
+    if (year >= currentYear) return match;
+    if (offset === 0) return '';
+    return match.endsWith('\n') ? '\n' : ' ';
+  });
+
+  return cleaned
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 const TAROT_JSON_SCHEMA = {
@@ -58,12 +95,12 @@ const TAROT_JSON_SCHEMA = {
             inner_conflict: {
               type: 'string',
               description:
-                '현재 상황 진단: 사주 기질과 1·2·3번 카드가 맞물려 지금 실제로 벌어지고 있는 힘의 균형, 당사자 입장, 상대/환경 변수를 구체적 장면과 함께 5~7문장으로 서술',
+                '현재 상황 진단: 사주 기질과 1·2·3번 카드가 맞물려 지금 실제로 벌어지고 있는 힘의 균형, 당사자 입장, 상대/환경 변수를 구체적 장면과 함께 5~7문장으로 서술. 과거 연도 기준 회고 금지',
             },
             flow_and_warning: {
               type: 'string',
               description:
-                '앞으로의 상황 전개: 단기~중기 흐름에서 나타날 분기점, 유리해지는 조건, 방치하거나 잘못 건드릴 때 현실에서 벌어질 결과를 5~7문장으로 서술',
+                '앞으로의 상황 전개: 기준일 이후 단기~중기 흐름에서 나타날 분기점, 유리해지는 조건, 방치하거나 잘못 건드릴 때 현실에서 벌어질 결과를 5~7문장으로 서술',
             },
             action_advice: {
               type: 'string',
@@ -125,12 +162,12 @@ const SAJU_JSON_SCHEMA = {
             inner_conflict: {
               type: 'string',
               description:
-                '현재 명식·상황 진단: 타고난 기질과 현재 질문 상황이 맞물려 만들어낸 지금의 실제 구조, 강점, 막히는 지점을 5~7문장으로 서술',
+                '현재 명식·상황 진단: 타고난 기질과 현재 질문 상황이 맞물려 만들어낸 지금의 실제 구조, 강점, 막히는 지점을 5~7문장으로 서술. 과거 연도 기준 회고 금지',
             },
             flow_and_warning: {
               type: 'string',
               description:
-                '앞으로의 흐름과 분기점: 대운·세운 및 현실 조건이 앞으로 어떻게 이동할지, 어떤 신호가 오면 방향이 바뀌는지, 놓치면 생길 리스크를 5~7문장으로 서술',
+                '앞으로의 흐름과 분기점: 기준일 이후 세운·대운 및 현실 조건이 앞으로 어떻게 이동할지, 어떤 신호가 오면 방향이 바뀌는지, 놓치면 생길 리스크를 5~7문장으로 서술',
             },
             action_advice: {
               type: 'string',
@@ -185,6 +222,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
+    const { label: todayKst, year: currentYear } = getKoreaDateInfo();
+    const nextYear = currentYear + 1;
+
     const body = req.body ?? {};
     const type = body.type ?? body.mode ?? 'tarot';
     const payload = body.payload ?? body;
@@ -252,6 +292,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const sharedBanRule = `
 [공통 작성 원칙]
+- 기준 시점은 반드시 ${todayKst}이다. 현재 이후의 흐름·분기점·판정이 핵심이므로 ${currentYear}년 이전 과거 연도(예: ${currentYear - 2}년, ${currentYear - 1}년)를 꺼내거나 기준점으로 삼지 마라.
+- 세운·전개·대응을 말할 때는 반드시 ${currentYear}년 12월 말~${nextYear}년 이후 시점 기준으로 서술하라.
 - 질문자가 가장 알고 싶은 건 '지금 상황이 어떤지'와 '앞으로 어떻게 흘러가는지'다. 해결책은 그 뒤에 짧고 구체적으로 붙인다.
 - "~할 수 있습니다", "노력하세요", "긍정적으로 생각하세요", "소통이 중요합니다", "응원합니다" 같은 빈말·교과서 조언은 금지한다.
 - 대처 방안(action_advice)에서는 현실적 선택·보류 조건·금지 행동을 먼저 적고, 립서비스나 위로는 전체 분량의 15~20% 이내(1문장)로만 아주 살짝 섞는다.
@@ -267,7 +309,7 @@ ${sharedBanRule}
 [타로 해석 구조]
 1. hook_text: 사주 기질과 3장 카드가 부딪히는 현재 국면·숨은 변수를 짚어 상세 풀이를 열어보게 만드는 2~3문장.
 2. inner_conflict(현재 상황): 지금 당사자·상대·조건이 어떤 힘의 관계에 놓여 있는지 5~7문장으로 구체 묘사.
-3. flow_and_warning(앞으로의 전개): 앞으로의 흐름, 분기점, 방치 시 현실에서 벌어질 결과를 5~7문장으로 서술.
+3. flow_and_warning(앞으로의 전개): ${todayKst} 이후의 흐름, 분기점, 방치 시 현실에서 벌어질 결과를 5~7문장으로 서술.
 4. action_advice(현실적 대응): 지금 취할 구체적 행동·타이밍·피해야 할 수를 먼저 제시하고, 짧은 립서비스 1문장만 살짝 가미.
 5. today_fortune_fact(질문에 대한 핵심풀이): 접두사 없이 질문에 대한 직접적 결론과 성립 조건을 3~4문장으로 단정.
 `.trim();
@@ -284,13 +326,14 @@ ${sharedBanRule}
 3. mbti_twist: 원국 흐름과 실제 대인 에너지(I/E)가 다를 수 있거나, 외부 압박이 걸릴 때만 계획형(J) 모드가 작동하는 반전 지점을 1~2문장으로 짚음.
 4. hook_text: 명식 소개 없이 질문("${question}")의 핵심 판세와 반전 변수를 짚어 상세 풀이를 열게 만드는 2~3문장.
 5. inner_conflict(현재 명식·상황): 현재 질문 맥락에서 기질이 강점으로 작동하는 지점과 막히는 지점을 5~7문장으로 구체 서술.
-6. flow_and_warning(앞으로의 흐름): 대운·세운 및 현실 조건이 앞으로 어떻게 이동할지와 리스크를 5~7문장으로 서술.
+6. flow_and_warning(앞으로의 흐름): ${todayKst} 이후 세운·대운 및 현실 조건이 앞으로 어떻게 이동할지와 리스크를 5~7문장으로 서술.
 7. action_advice(현실적 대응): 실행 순서·보류 기준·금지 행동을 먼저 적고, 립서비스 1문장만 아주 적게 가미.
 8. today_fortune_fact(질문에 대한 핵심풀이): 접두사 없이 질문에 대한 직접적 답변(결론, 성사 조건, 걸림돌)을 3~4문장으로 단정.
 `.trim();
 
     const userPrompt = isSajuOnly
       ? `
+[기준 시점]: ${todayKst} (반드시 이 시점 이후의 흐름과 ${nextYear}년 중심 전망으로 작성)
 [풀이 유형]: 사주 기반 추정 성향(근거+반전) + 현재·미래 사주 흐름 + 질문에 대한 핵심풀이
 [사주 정보]: ${sajuText}
 [질문]: "${question}"
@@ -298,6 +341,7 @@ ${sharedBanRule}
 JSON 스키마의 모든 필드를 빠짐없이 채워 작성하세요.
 `.trim()
       : `
+[기준 시점]: ${todayKst} (반드시 이 시점 이후의 흐름과 ${nextYear}년 중심 전망으로 작성)
 [풀이 유형]: 사주 기반 3장 타로 점괘 (현재·미래 중심)
 [사주 정보 - 해석의 토대]: ${sajuText}
 [질문자 질문]: "${question}"
@@ -348,9 +392,15 @@ JSON 스키마의 모든 필드를 빠짐없이 채워 작성하세요.
 
     const cleaned: FortuneApiResponse = {
       ...parsed,
+      hook_text: sanitizePastYearLead(parsed.hook_text, currentYear),
       full_reading: {
-        ...parsed.full_reading,
-        today_fortune_fact: sanitizeCoreAnswerText(parsed.full_reading.today_fortune_fact),
+        inner_conflict: sanitizePastYearLead(parsed.full_reading.inner_conflict, currentYear),
+        flow_and_warning: sanitizePastYearLead(parsed.full_reading.flow_and_warning, currentYear),
+        action_advice: sanitizePastYearLead(parsed.full_reading.action_advice, currentYear),
+        today_fortune_fact: sanitizePastYearLead(
+          sanitizeCoreAnswerText(parsed.full_reading.today_fortune_fact),
+          currentYear
+        ),
       },
     };
 
