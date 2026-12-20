@@ -76,6 +76,7 @@ const CARDS_PER_ROW = 8;
 
 const APK_DOWNLOAD_URL = '/downloads/fate-ai-tarot.apk';
 const PLAY_STORE_URL = 'https://play.google.com/store';
+const MBTI_REGEX = /\b(IN|EN|IS|ES)(TJ|TP|FJ|FP)\b/i;
 
 function detectStandaloneAppEnvironment(): boolean {
   if (typeof window === 'undefined') return false;
@@ -137,58 +138,93 @@ function getCardBriefInfo(card: TarotCard | undefined, reversed: boolean) {
   return { keywords, meaning };
 }
 
-function parseFortunePayload(raw: unknown): StructuredFortuneResult {
-  if (raw && typeof raw === 'object') {
-    const obj = raw as Record<string, unknown>;
-    if (
-      typeof obj.hook_text === 'string' &&
-      obj.full_reading &&
-      typeof obj.full_reading === 'object'
-    ) {
-      const fr = obj.full_reading as Record<string, unknown>;
+function normalizeMbtiCode(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const match = raw.toUpperCase().match(MBTI_REGEX);
+  return match ? match[0].toUpperCase() : undefined;
+}
+
+function parseFortunePayload(raw: unknown, questionText = ''): StructuredFortuneResult {
+  const q = questionText.trim();
+  const fallbackHook = q
+    ? `"${q}"에서 당신이 놓치고 있는 건 의지 부족이 아니라 판을 뒤집는 결정적 조건 하나입니다. 이 명식이 가리키는 승부처와 함정을 상세 풀이에서 바로 확인하세요.`
+    : '겉으로 드러난 태도와 명식의 중심축이 정면으로 어긋나 있습니다. 상세 풀이에서 판을 가르는 핵심 조건을 확인하세요.';
+
+  if (typeof raw === 'string') {
+    const cleaned = raw
+      .trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+    try {
+      return parseFortunePayload(JSON.parse(cleaned), q);
+    } catch {
+      const mbtiFromText = normalizeMbtiCode(cleaned);
       return {
-        hook_text: obj.hook_text,
-        mbti_estimate:
-          typeof obj.mbti_estimate === 'string' ? obj.mbti_estimate : undefined,
-        mbti_rationale:
-          typeof obj.mbti_rationale === 'string' ? obj.mbti_rationale : undefined,
+        hook_text: fallbackHook,
+        mbti_estimate: mbtiFromText,
         full_reading: {
-          inner_conflict: String(fr.inner_conflict ?? ''),
-          flow_and_warning: String(fr.flow_and_warning ?? ''),
-          action_advice: String(fr.action_advice ?? ''),
-          today_fortune_fact:
-            typeof fr.today_fortune_fact === 'string' ? fr.today_fortune_fact : '',
+          inner_conflict: cleaned,
+          flow_and_warning: cleaned,
+          action_advice: cleaned,
+          today_fortune_fact: '',
         },
       };
     }
   }
 
-  if (typeof raw === 'string') {
-    const trimmed = raw.trim();
-    try {
-      const parsed = JSON.parse(trimmed);
-      if (parsed && typeof parsed.hook_text === 'string' && parsed.full_reading) {
-        return parseFortunePayload(parsed);
-      }
-    } catch {
-      // 일반 문자열 폴백
-    }
+  if (raw && typeof raw === 'object') {
+    const obj = raw as Record<string, unknown>;
+    const nested =
+      (obj.data && typeof obj.data === 'object'
+        ? (obj.data as Record<string, unknown>)
+        : obj.result && typeof obj.result === 'object'
+          ? (obj.result as Record<string, unknown>)
+          : obj) as Record<string, unknown>;
 
-    const firstSentence = trimmed.split(/(?<=[.!?다요])\s+/)[0] || trimmed;
+    const fr = (nested.full_reading ?? {}) as Record<string, unknown>;
+
+    const mbtiEstimate =
+      normalizeMbtiCode(nested.mbti_estimate) ??
+      normalizeMbtiCode(nested.mbti) ??
+      normalizeMbtiCode(nested.mbtiType) ??
+      normalizeMbtiCode(nested.saju_mbti) ??
+      normalizeMbtiCode(fr.mbti_estimate) ??
+      normalizeMbtiCode(nested.hook_text) ??
+      normalizeMbtiCode(fr.inner_conflict);
+
+    const mbtiRationaleRaw =
+      nested.mbti_rationale ??
+      nested.mbtiReason ??
+      nested.mbti_reason ??
+      fr.mbti_rationale ??
+      '';
+
+    const hookRaw =
+      typeof nested.hook_text === 'string' && nested.hook_text.trim()
+        ? nested.hook_text.trim()
+        : fallbackHook;
+
     return {
-      hook_text: firstSentence,
+      hook_text: hookRaw,
+      mbti_estimate: mbtiEstimate,
+      mbti_rationale:
+        typeof mbtiRationaleRaw === 'string' && mbtiRationaleRaw.trim()
+          ? mbtiRationaleRaw.trim()
+          : undefined,
       full_reading: {
-        inner_conflict: trimmed,
-        flow_and_warning: trimmed,
-        action_advice: trimmed,
-        today_fortune_fact: '',
+        inner_conflict: String(fr.inner_conflict ?? nested.inner_conflict ?? ''),
+        flow_and_warning: String(fr.flow_and_warning ?? nested.flow_and_warning ?? ''),
+        action_advice: String(fr.action_advice ?? nested.action_advice ?? ''),
+        today_fortune_fact: String(
+          fr.today_fortune_fact ?? nested.today_fortune_fact ?? ''
+        ),
       },
     };
   }
 
   return {
-    hook_text:
-      '겉으로 드러낸 판단과 타고난 기질이 지금 미묘하게 엇갈리고 있습니다. 이어지는 풀이에서 이 흐름을 가르는 결정적 원인을 확인해 보세요.',
+    hook_text: fallbackHook,
     full_reading: {
       inner_conflict: '',
       flow_and_warning: '',
@@ -595,7 +631,7 @@ export default function App() {
           apiKey
         );
 
-        setFortuneResult(parseFortunePayload(responseData));
+        setFortuneResult(parseFortunePayload(responseData, question));
         setStage('result');
       } catch (err) {
         autoSubmittedPickRef.current = false;
@@ -703,7 +739,7 @@ export default function App() {
         apiKey
       );
 
-      const parsed = parseFortunePayload(responseData);
+      const parsed = parseFortunePayload(responseData, trimmedQuestion);
       const apiFact = parsed.full_reading.today_fortune_fact?.trim();
 
       setSajuResult({
@@ -726,7 +762,7 @@ export default function App() {
     const shareBody = isSajuStage
       ? isSajuFullReadingOpen
         ? sajuFullReadingText
-        : `${sajuResult?.mbti_estimate ? `[추정 MBTI: ${sajuResult.mbti_estimate}]\n` : ''}${sajuResult?.hook_text ?? ''}`.trim()
+        : `${sajuResult?.mbti_estimate ? `[사주 기반 추정 MBTI: ${sajuResult.mbti_estimate}]\n` : ''}${sajuResult?.hook_text ?? ''}`.trim()
       : isFullReadingOpen
         ? `${fortuneResult?.hook_text ?? ''}\n\n${fullReadingText}`.trim()
         : (fortuneResult?.hook_text ?? '');
@@ -1609,23 +1645,20 @@ export default function App() {
                 </p>
               </div>
 
-              {sajuResult.mbti_estimate && (
-                <article className="rounded-2xl gold-border bg-night-900/90 backdrop-blur-sm p-4">
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <span className="text-[11px] font-serif text-gold-400">
-                      사주 기질 기반 추정 MBTI
-                    </span>
-                    <span className="px-2.5 py-0.5 rounded-full text-xs font-serif font-bold bg-gold-500/20 border border-gold-400/60 text-gold-200 tracking-wider">
-                      {sajuResult.mbti_estimate}
-                    </span>
-                  </div>
-                  {sajuResult.mbti_rationale && (
-                    <p className="text-xs sm:text-sm text-gold-100/95 font-serif leading-relaxed">
-                      {sajuResult.mbti_rationale}
-                    </p>
-                  )}
-                </article>
-              )}
+              <article className="rounded-2xl gold-border bg-night-900/90 backdrop-blur-sm p-4">
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <span className="text-[11px] font-serif text-gold-400">
+                    사주 기질 기반 추정 MBTI
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full text-xs font-serif font-bold bg-gold-500/20 border border-gold-400/60 text-gold-200 tracking-wider">
+                    {sajuResult.mbti_estimate || '분석 대기'}
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm text-gold-100/95 font-serif leading-relaxed">
+                  {sajuResult.mbti_rationale ||
+                    '생년월일시 원국 기질을 바탕으로 추정된 성향입니다.'}
+                </p>
+              </article>
 
               {sajuResult.hook_text && (
                 <article className="rounded-2xl gold-border bg-night-900/85 backdrop-blur-sm p-4">
