@@ -1044,7 +1044,7 @@ export default function App() {
     }
 
     const previousStage = stage;
-    setLoadingLabel('사주 성향 4축(E/I·S/N·T/F·J/P)을 분석하고 있습니다...');
+    setLoadingLabel('사주 내용을 분석하고 있습니다...');
     setStage('loading');
 
     try {
