@@ -7,22 +7,19 @@ export interface FortuneFullReading {
   today_fortune_fact?: string;
 }
 
-export interface FortuneApiResponse {
-  hook_text: string;
-  mbti_estimate?: string;
-  mbti_rationale?: string;
-  mbti_twist?: string;
-  full_reading: FortuneFullReading;
+export interface SajuFortuneBreakdown {
+  career_and_business: string;
+  wealth_fortune: string;
+  love_and_marriage: string;
+  personality_strengths: string;
+  personality_cautions: string;
 }
 
-const MBTI_VALUES = [
-  'INTJ', 'INTP', 'ENTJ', 'ENTP',
-  'INFJ', 'INFP', 'ENFJ', 'ENFP',
-  'ISTJ', 'ISFJ', 'ESTJ', 'ESFJ',
-  'ISTP', 'ISFP', 'ESTP', 'ESFP',
-] as const;
-
-type MbtiCode = (typeof MBTI_VALUES)[number];
+export interface FortuneApiResponse {
+  hook_text: string;
+  saju_overview?: SajuFortuneBreakdown;
+  full_reading: FortuneFullReading;
+}
 
 function getKoreaDateInfo(): { label: string; year: number } {
   const now = new Date();
@@ -137,21 +134,43 @@ const SAJU_JSON_SCHEMA = {
       type: 'object',
       additionalProperties: false,
       properties: {
-        mbti_estimate: {
-          type: 'string',
-          enum: [...MBTI_VALUES],
-          description:
-            '외부 활동량·현실 조건이 아니라 회복·충전 축(I/E)과 사유 깊이 축(N/S)을 최우선으로 판정한 뒤 T/F, J/P를 조합한 단일 MBTI 유형',
-        },
-        mbti_rationale: {
-          type: 'string',
-          description:
-            'I/E(회복·충전)와 N/S(사유·구조 vs 현실·결과)를 우선 판정한 근거와 T/F·J/P 연결을 2~3문장으로 설명',
-        },
-        mbti_twist: {
-          type: 'string',
-          description:
-            '사주상 드러나는 외면·역할(예: 대외 활동·현실 감각으로 보이는 E/S 작동)과 실제 내면의 회복·사유 축(I/N) 사이의 괴리·반전을 1~2문장으로 설명',
+        saju_overview: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            career_and_business: {
+              type: 'string',
+              description:
+                '전체적인 직업운(사업운): 현재 자리와 앞으로의 흐름을 주축으로 적고, 끝에 짧은 대응책 1문장을 붙인 3~4문장',
+            },
+            wealth_fortune: {
+              type: 'string',
+              description:
+                '재물운: 현재 자금 흐름과 앞으로의 축적·누수 변수를 주축으로 적고, 끝에 짧은 대응책 1문장을 붙인 3~4문장',
+            },
+            love_and_marriage: {
+              type: 'string',
+              description:
+                '연애운(결혼운): 현재 관계 온도·거리감과 앞으로의 인연·합의 흐름을 주축으로 적고, 끝에 짧은 대응책 1문장을 붙인 3~4문장',
+            },
+            personality_strengths: {
+              type: 'string',
+              description:
+                '성격 및 장점: 타고난 기질의 핵심과 현재·앞으로의 국면에서 강점으로 작동하는 지점을 2~3문장으로 서술',
+            },
+            personality_cautions: {
+              type: 'string',
+              description:
+                '조심해야 할 점: 현재·앞으로의 흐름에서 무너지기 쉬운 맹점과 짧은 대응책 1문장을 포함한 2~3문장',
+            },
+          },
+          required: [
+            'career_and_business',
+            'wealth_fortune',
+            'love_and_marriage',
+            'personality_strengths',
+            'personality_cautions',
+          ],
         },
         hook_text: {
           type: 'string',
@@ -192,9 +211,7 @@ const SAJU_JSON_SCHEMA = {
         },
       },
       required: [
-        'mbti_estimate',
-        'mbti_rationale',
-        'mbti_twist',
+        'saju_overview',
         'hook_text',
         'full_reading',
       ],
@@ -323,15 +340,14 @@ ${sharedBanRule}
 
 ${sharedBanRule}
 
-[사주 기반 MBTI 4축 재정의 및 판정 규칙]
-- 사주 원국에 MBTI가 1:1로 고정되어 있지 않다. 외부 활동량·대인 접점·현실 조건을 무작정 E나 S로 단정하는 오역을 금지한다.
-- 아래 우선순위로 4축을 판정한 뒤 조합한 단일 유형을 mbti_estimate로 출력한다:
-  1) I / E (최우선 · 에너지 충전/회복 축): 대외 활동이나 역할 수행이 가능하더라도 혼자 정리·고립·선별하며 회복하는 축이 크면 I, 타인 교류·반응·현장 자극 자체가 충전 수단이면 E.
-  2) N / S (최우선 · 사유 깊이 축): 당장 보이는 결과물·절차보다 인과 구조·숨은 맥락·장기 시나리오·가능성을 먼저 굴리면 N, 검증된 규격·눈앞의 사실·실무 디테일 우선이면 S.
-  3) T / F (판단 기준 축): 원리·기준·모순 제거·손익 일관성이 우선이면 T, 관계의 온도·체면·정서적 합의가 우선이면 F.
-  4) J / P (대응 방식 축): 완결선·체계·틀을 세우려 하면 J, 변수를 열어두고 재조합·유연 대응하면 P.
-- mbti_rationale: I/E(회복)와 N/S(사유)를 왜 그렇게 잡았는지와 T/F·J/P 연결을 2~3문장으로 적는다.
-- mbti_twist: 사주상 드러나는 외면·역할(예: 대외 활동·현실 감각으로 보이는 E/S 작동)과 실제 내면의 회복·사유 축(I/N) 사이의 괴리·반전을 1~2문장으로 반드시 명시한다.
+[사주 해석 원칙]
+- MBTI 추정은 하지 않는다.
+- saju_overview의 각 항목은 모두 '현재 상태와 앞으로의 흐름'이 주가 되고, 끝에 짤막한 대응책(1문장)만 붙인다:
+  1) career_and_business: 전체적인 직업운(사업운)
+  2) wealth_fortune: 재물운
+  3) love_and_marriage: 연애운(결혼운)
+  4) personality_strengths: 성격과 그로 인한 장점
+  5) personality_cautions: 조심해야 할 점(짧은 대응책 포함)
 - hook_text: 명식 소개 없이 질문("${question}")의 핵심 판세와 반전 변수를 짚어 상세 풀이를 열게 만드는 2~3문장.
 - inner_conflict(현재 명식·상황): 현재 질문 맥락에서 기질이 강점으로 작동하는 지점과 막히는 지점을 5~7문장으로 구체 서술.
 - flow_and_warning(앞으로의 흐름): ${todayKst} 이후 세운·대운 및 현실 조건이 앞으로 어떻게 이동할지와 리스크를 5~7문장으로 서술.
@@ -339,15 +355,11 @@ ${sharedBanRule}
 - today_fortune_fact(질문에 대한 핵심풀이): 접두사 없이 질문에 대한 직접적 답변(결론, 성사 조건, 걸림돌)을 3~4문장으로 단정.
 `.trim();
 
-    const mbtiAxisRubric = payload?.mbtiAxisRubric
-      ? `\n[전달된 4축 기준표]: ${JSON.stringify(payload.mbtiAxisRubric)}`
-      : '';
-
     const userPrompt = isSajuOnly
       ? `
 [기준 시점]: ${todayKst} (반드시 이 시점 이후의 흐름과 ${nextYear}년 중심 전망으로 작성)
-[풀이 유형]: 사주 기반 MBTI 4축 재정의 판정(I/E 회복·N/S 사유 우선 + 외면/내면 괴리) + 현재·미래 사주 흐름 + 질문에 대한 핵심풀이
-[사주 정보]: ${sajuText}${mbtiAxisRubric}
+[풀이 유형]: 사주 종합 운세(직업·사업운, 재물운, 연애·결혼운, 성격 장·단점) + 현재·미래 흐름 및 대응책 + 질문 핵심풀이
+[사주 정보]: ${sajuText}
 [질문]: "${question}"
 
 JSON 스키마의 모든 필드를 빠짐없이 채워 작성하세요.
@@ -376,7 +388,7 @@ JSON 스키마의 모든 필드를 빠짐없이 채워 작성하세요.
           { role: 'user', content: userPrompt },
         ],
         response_format: isSajuOnly ? SAJU_JSON_SCHEMA : TAROT_JSON_SCHEMA,
-        temperature: isSajuOnly ? 0.45 : 0.72,
+        temperature: isSajuOnly ? 0.65 : 0.72,
       }),
     });
 
@@ -402,22 +414,21 @@ JSON 스키마의 모든 필드를 빠짐없이 채워 작성하세요.
       throw new Error('Incomplete structured fortune payload');
     }
 
-    const normalizedMbti =
-      isSajuOnly &&
-      typeof parsed.mbti_estimate === 'string' &&
-      (MBTI_VALUES as readonly string[]).includes(parsed.mbti_estimate.trim().toUpperCase())
-        ? (parsed.mbti_estimate.trim().toUpperCase() as MbtiCode)
+    const ov = parsed.saju_overview;
+    const cleanedOverview: SajuFortuneBreakdown | undefined =
+      isSajuOnly && ov
+        ? {
+            career_and_business: sanitizePastYearLead(ov.career_and_business ?? '', currentYear),
+            wealth_fortune: sanitizePastYearLead(ov.wealth_fortune ?? '', currentYear),
+            love_and_marriage: sanitizePastYearLead(ov.love_and_marriage ?? '', currentYear),
+            personality_strengths: sanitizePastYearLead(ov.personality_strengths ?? '', currentYear),
+            personality_cautions: sanitizePastYearLead(ov.personality_cautions ?? '', currentYear),
+          }
         : undefined;
 
     const cleaned: FortuneApiResponse = {
       ...parsed,
-      mbti_estimate: isSajuOnly ? normalizedMbti : parsed.mbti_estimate,
-      mbti_rationale: isSajuOnly
-        ? sanitizePastYearLead(parsed.mbti_rationale ?? '', currentYear)
-        : parsed.mbti_rationale,
-      mbti_twist: isSajuOnly
-        ? sanitizePastYearLead(parsed.mbti_twist ?? '', currentYear)
-        : parsed.mbti_twist,
+      saju_overview: cleanedOverview,
       hook_text: sanitizePastYearLead(parsed.hook_text, currentYear),
       full_reading: {
         inner_conflict: sanitizePastYearLead(parsed.full_reading.inner_conflict, currentYear),
