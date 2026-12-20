@@ -91,20 +91,20 @@ const MBTI_EXACT_REGEX = /\b(IN|EN|IS|ES)(TJ|TP|FJ|FP)\b/i;
 
 const MBTI_AXIS_LABELS = {
   EI: {
-    E: 'E · 외향(대외 확장·표현)',
-    I: 'I · 내향(내면 수렴·선별)',
+    E: 'E · 외향(교류·반응으로 충전)',
+    I: 'I · 내향(고립·선별로 회복 · 대외 활동과 분리)',
   },
   SN: {
-    S: 'S · 감각(현실·사실·검증)',
-    N: 'N · 직관(구조·맥락·가능성)',
+    S: 'S · 감각(현실 규격·즉각 검증)',
+    N: 'N · 직관(구조·맥락·장기 시나리오 · 결과물 우선과 분리)',
   },
   TF: {
-    T: 'T · 사고(기준·인과·효율)',
-    F: 'F · 감정(조화·온도·합의)',
+    T: 'T · 사고(원리·기준·일관성)',
+    F: 'F · 감정(온도·체면·관계 합의)',
   },
   JP: {
-    J: 'J · 판단(틀 고정·마무리·일관)',
-    P: 'P · 인식(변수 개방·유연 대응)',
+    J: 'J · 판단(틀·완결선 고정)',
+    P: 'P · 인식(변수 개방·재조합)',
   },
 } as const;
 
@@ -799,6 +799,12 @@ export default function App() {
             `강점: ${activeMbtiGuide.strengths}`,
             `주의할 점: ${activeMbtiGuide.blindSpots}`,
             `일·관계 패턴: ${activeMbtiGuide.workAndLove}`,
+            sajuResult.mbti_rationale
+              ? `4축 판정 근거: ${sanitizePastYearLead(sajuResult.mbti_rationale, currentYear)}`
+              : '',
+            sajuResult.mbti_twist
+              ? `외면 역할 vs 내면 회복·사유 괴리: ${sanitizePastYearLead(sajuResult.mbti_twist, currentYear)}`
+              : '',
           ]
             .filter(Boolean)
             .join('\n')
@@ -1112,6 +1118,12 @@ export default function App() {
             activeMbtiGuide ? `강점: ${activeMbtiGuide.strengths}` : '',
             activeMbtiGuide ? `주의할 점: ${activeMbtiGuide.blindSpots}` : '',
             activeMbtiGuide ? `일·관계 패턴: ${activeMbtiGuide.workAndLove}` : '',
+            sajuResult?.mbti_rationale
+              ? `4축 판정 근거: ${sanitizePastYearLead(sajuResult.mbti_rationale, currentYear)}`
+              : '',
+            sajuResult?.mbti_twist
+              ? `외면 역할 vs 내면 회복·사유 괴리: ${sanitizePastYearLead(sajuResult.mbti_twist, currentYear)}`
+              : '',
             sajuResult?.hook_text
               ? sanitizePastYearLead(sajuResult.hook_text, currentYear)
               : '',
@@ -2058,6 +2070,32 @@ export default function App() {
                     </p>
                   </div>
                 )}
+
+                {sajuResult.mbti_rationale && (
+                  <div className="rounded-xl bg-night-950/60 border border-gold-500/20 p-3">
+                    <p className="text-[10.5px] font-serif font-bold text-gold-300 mb-1">
+                      4축 판정 근거
+                    </p>
+                    <p className="text-xs sm:text-sm text-gold-100/95 font-serif leading-relaxed">
+                      {sanitizePastYearLead(sajuResult.mbti_rationale, currentYear)}
+                    </p>
+                  </div>
+                )}
+
+                {sajuResult.mbti_twist && (
+                  <div className="rounded-xl bg-mystic-500/10 border border-gold-400/30 p-3">
+                    <p className="text-[10.5px] font-serif font-bold text-gold-200 mb-1">
+                      외면 역할 vs 내면 회복·사유 괴리
+                    </p>
+                    <p className="text-xs sm:text-sm text-mystic-200 font-serif leading-relaxed">
+                      {sanitizePastYearLead(sajuResult.mbti_twist, currentYear)}
+                    </p>
+                  </div>
+                )}
+
+                <p className="text-[10.5px] text-mystic-300/75 leading-relaxed pt-0.5">
+                  사주는 압박·역할에 따른 작동 결을 비출 뿐, 실제 충전(I/E)과 사유 깊이(N/S)는 본인의 체감과 다를 수 있습니다.
+                </p>
               </article>
 
               {sajuResult.hook_text && (
