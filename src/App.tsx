@@ -137,15 +137,25 @@ function sanitizePastYearLead(text: unknown, currentYear = getCurrentKoreaYear()
     .trim();
 }
 
+/**
+ * 정확한 날짜 토큰만 치환하고, 날짜 뒤 문장은 자르지 않고 유지합니다.
+ */
 function stripExactDates(text: unknown): string {
   if (typeof text !== 'string') return '';
   return text
     .replace(
-      /(?:오늘\s*기준(?:으로)?\s*)?\d{4}년\s*\d{1,2}월\s*\d{1,2}일(?:\s*\([월화수목금토일]\))?/g,
-      '현재 시점'
+      /(?:오늘\s*기준(?:으로)?\s*)?\d{4}년\s*\d{1,2}월\s*\d{1,2}일(?:\s*\([월화수목금토일]\))?(?:\s*(?:부터|까지|전후|이후|이전|기준|엔|에는))?/g,
+      '현재 국면'
     )
-    .replace(/\b\d{1,2}월\s*\d{1,2}일(?:\s*\([월화수목금토일]\))?/g, '해당 시기')
-    .replace(/\b\d{4}년\s*\d{1,2}월/g, '해당 시기')
+    .replace(
+      /\b\d{1,2}월\s*\d{1,2}일(?:\s*\([월화수목금토일]\))?(?:\s*(?:부터|까지|전후|이후|이전|엔|에는))?/g,
+      '해당 시기'
+    )
+    .replace(
+      /\b\d{4}년\s*\d{1,2}월(?:\s*(?:초|중반|말|상순|중순|하순|전후|이후))?/g,
+      '다가오는 시기'
+    )
+    .replace(/(?:현재 국면\s*){2,}/g, '현재 국면 ')
     .replace(/[ \t]{2,}/g, ' ')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
@@ -218,14 +228,16 @@ function parseFortunePayload(
 ): StructuredFortuneResult {
   const currentYear = getCurrentKoreaYear();
   const q = questionText.trim();
-  const fallbackHook = q
-    ? `"${q}"에서 지금 먼저 봐야 할 건 현재 판세와 앞으로의 분기점입니다. 상세 풀이에서 숨은 변수와 실제 귀결을 확인하세요.`
-    : '현재 판세와 앞으로의 분기점이 맞물려 있습니다. 상세 풀이에서 결정적 변수를 확인하세요.';
+  const fallbackHook = isSaju
+    ? q
+      ? `"${q}"와 관련해 지금은 겉으로 보이는 조건보다 사주 기질과 이해관계가 먼저 얽혀 있는 상태입니다. 당사자가 버티는 힘과 막히는 지점이 맞물려 있어, 앞으로 몇 개월 안에 판세가 기울기 시작합니다. 이 흐름이 어디로 쏠리는지 상세 풀이에서 확인해 보세요.`
+      : '지금은 표면적인 흐름보다 숨은 변수와 힘의 균형이 먼저 작동하는 구간입니다. 이 명식이 어떤 방향으로 기울고 있는지 상세 풀이에서 확인해 보세요.'
+    : q
+      ? `"${q}"에서 지금 먼저 봐야 할 건 현재 판세와 앞으로의 분기점입니다. 상세 풀이에서 숨은 변수와 실제 귀결을 확인하세요.`
+      : '현재 판세와 앞으로의 분기점이 맞물려 있습니다. 상세 풀이에서 결정적 변수를 확인하세요.';
 
   const clean = (val: string) =>
-    isSaju
-      ? stripExactDates(sanitizePastYearLead(val, currentYear))
-      : sanitizePastYearLead(val, currentYear);
+    stripExactDates(sanitizePastYearLead(val, currentYear));
 
   if (typeof raw === 'string') {
     const cleaned = raw
@@ -307,9 +319,9 @@ function parseFortunePayload(
 function buildQuestionCoreFallback(questionText: string): string {
   const q = questionText.trim();
   if (!q) {
-    return '현재 국면에서 성립 조건과 걸림돌이 맞물려 있으며, 앞으로 몇 개월간의 대응 기준에 따라 흐름이 갈립니다.';
+    return '현재는 조건과 변수가 엇갈리며 방향을 가늠하는 단계에 머물러 있습니다. 앞으로 몇 개월간 기준을 어떻게 세우느냐에 따라 현실적 성과와 관계·재물의 무게중심이 분명하게 갈리게 됩니다.';
   }
-  return `지금은 "${q}"의 근본 조건과 막히는 변수를 먼저 분리해 보고, 유리한 타이밍이 열릴 때까지 무리한 확장을 피하는 것이 핵심입니다.`;
+  return `"${q}"에 대해 지금은 겉으로 드러난 신호보다 실제 조건과 변수 차이가 크게 작용하는 현재 상태입니다. 앞으로 몇 개월의 선택이 누적되면서 상황이 정체에서 벗어나거나 재편되는 미래 상태로 이어질 가능성이 큽니다.`;
 }
 
 function loadSavedSession(): Partial<PersistedSessionState> | null {
@@ -576,12 +588,20 @@ export default function App() {
 
   const fullReadingText = useMemo(() => {
     if (!fortuneResult) return '';
-    const inner = sanitizePastYearLead(fortuneResult.full_reading.inner_conflict, currentYear);
-    const flow = sanitizePastYearLead(fortuneResult.full_reading.flow_and_warning, currentYear);
-    const action = sanitizePastYearLead(fortuneResult.full_reading.action_advice, currentYear);
-    const cleanFact = sanitizePastYearLead(
-      sanitizeCoreAnswerText(fortuneResult.full_reading.today_fortune_fact),
-      currentYear
+    const inner = stripExactDates(
+      sanitizePastYearLead(fortuneResult.full_reading.inner_conflict, currentYear)
+    );
+    const flow = stripExactDates(
+      sanitizePastYearLead(fortuneResult.full_reading.flow_and_warning, currentYear)
+    );
+    const action = stripExactDates(
+      sanitizePastYearLead(fortuneResult.full_reading.action_advice, currentYear)
+    );
+    const cleanFact = stripExactDates(
+      sanitizePastYearLead(
+        sanitizeCoreAnswerText(fortuneResult.full_reading.today_fortune_fact),
+        currentYear
+      )
     );
     return [
       inner ? `[현재 상황과 기질·카드 충돌]\n${inner}` : '',
@@ -925,8 +945,12 @@ export default function App() {
             sanitizePastYearLead(sajuResult?.hook_text ?? '', currentYear)
           )
       : isFullReadingOpen
-        ? `${sanitizePastYearLead(fortuneResult?.hook_text ?? '', currentYear)}\n\n${fullReadingText}`.trim()
-        : sanitizePastYearLead(fortuneResult?.hook_text ?? '', currentYear);
+        ? `${stripExactDates(
+            sanitizePastYearLead(fortuneResult?.hook_text ?? '', currentYear)
+          )}\n\n${fullReadingText}`.trim()
+        : stripExactDates(
+            sanitizePastYearLead(fortuneResult?.hook_text ?? '', currentYear)
+          );
 
     const payload = isSajuStage
       ? `[${APP_TITLE} 사주 풀이 - ${reader.name} 상담가]\n성함: ${sajuName || '내담자'}\n생년월일: ${sajuYear}-${sajuMonth}-${sajuDay} (${sajuCalendar === 'lunar' ? '음력' : '양력'})\n\n${shareBody}`
@@ -970,9 +994,11 @@ export default function App() {
   const isQuestionStage = stage === 'question';
   const hasQuestion = Boolean(question.trim());
 
-  const tarotCoreFact = sanitizePastYearLead(
-    sanitizeCoreAnswerText(fortuneResult?.full_reading.today_fortune_fact),
-    currentYear
+  const tarotCoreFact = stripExactDates(
+    sanitizePastYearLead(
+      sanitizeCoreAnswerText(fortuneResult?.full_reading.today_fortune_fact),
+      currentYear
+    )
   );
   const sajuCoreFact = stripExactDates(
     sanitizePastYearLead(
@@ -1672,7 +1698,7 @@ export default function App() {
                 <article className="rounded-2xl gold-border bg-night-900/85 backdrop-blur-sm p-4">
                   <p className="text-[11px] font-serif text-gold-400 mb-1">핵심 통찰</p>
                   <p className="text-sm text-gold-100 font-serif font-bold leading-relaxed">
-                    {sanitizePastYearLead(fortuneResult.hook_text, currentYear)}
+                    {stripExactDates(sanitizePastYearLead(fortuneResult.hook_text, currentYear))}
                   </p>
                 </article>
               )}
@@ -1705,7 +1731,9 @@ export default function App() {
                           현재 상황과 기질·카드 충돌
                         </h3>
                         <p className="text-xs sm:text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
-                          {sanitizePastYearLead(fortuneResult.full_reading.inner_conflict, currentYear)}
+                          {stripExactDates(
+                            sanitizePastYearLead(fortuneResult.full_reading.inner_conflict, currentYear)
+                          )}
                         </p>
                       </div>
 
@@ -1714,7 +1742,9 @@ export default function App() {
                           앞으로의 전개와 현실 경고
                         </h3>
                         <p className="text-xs sm:text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
-                          {sanitizePastYearLead(fortuneResult.full_reading.flow_and_warning, currentYear)}
+                          {stripExactDates(
+                            sanitizePastYearLead(fortuneResult.full_reading.flow_and_warning, currentYear)
+                          )}
                         </p>
                       </div>
 
@@ -1723,7 +1753,9 @@ export default function App() {
                           현실적 대응
                         </h3>
                         <p className="text-xs sm:text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
-                          {sanitizePastYearLead(fortuneResult.full_reading.action_advice, currentYear)}
+                          {stripExactDates(
+                            sanitizePastYearLead(fortuneResult.full_reading.action_advice, currentYear)
+                          )}
                         </p>
                       </div>
 
@@ -1803,7 +1835,7 @@ export default function App() {
               {!isSajuFullReadingOpen ? (
                 <div className="rounded-2xl gold-border bg-night-900/70 backdrop-blur-sm p-4 text-center space-y-3">
                   <p className="text-xs sm:text-sm text-gold-100 font-serif leading-relaxed whitespace-pre-line">
-                    {'직업·재물·연애운과 성격 장단점,\n현재·미래 흐름 및 질문 풀이는 상세 풀이에 담겨 있습니다.\n광고가 노출된 뒤 확인하시겠습니까?'}
+                    {'상세 풀이를 진행하는 동안\n광고가 노출됩니다\n상세 풀이를 확인하시겠습니까?'}
                   </p>
                   {!sajuDetailAd.isAdPlaying ? (
                     <button
