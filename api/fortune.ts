@@ -22,6 +22,17 @@ const MBTI_VALUES = [
   'ISTP', 'ISFP', 'ESTP', 'ESFP',
 ] as const;
 
+function sanitizeCoreAnswerText(text: unknown): string {
+  if (typeof text !== 'string') return '';
+  return text
+    .trim()
+    .replace(
+      /^(?:["'“‘\[]*\s*)?(?:[^\n:：]{1,40}에\s*대한\s*)?(?:질문(?:에\s*대한)?\s*)?(?:핵심\s*풀이|핵심풀이|오늘의\s*운세)\s*[:：]\s*/i,
+      ''
+    )
+    .trim();
+}
+
 const TAROT_JSON_SCHEMA = {
   type: 'json_schema',
   json_schema: {
@@ -58,7 +69,7 @@ const TAROT_JSON_SCHEMA = {
             today_fortune_fact: {
               type: 'string',
               description:
-                '질문에 대한 핵심풀이: 오늘의 운세·일일 덕담 금지. 질문에 대한 직접적 판정(현재 성사·유지·전환 가능성, 결정적 변수, 결론)을 3~4문장으로 서술',
+                '질문에 대한 직접적 판정(성사·유지·전환 가능성, 결정적 변수, 결론)을 3~4문장으로 서술. "OO에 대한 질문에 대한 핵심풀이:" 같은 머리말·접두사 절대 금지',
             },
           },
           required: [
@@ -125,7 +136,7 @@ const SAJU_JSON_SCHEMA = {
             today_fortune_fact: {
               type: 'string',
               description:
-                '질문에 대한 핵심풀이: "오늘의 운세" 표현·기분 풀이 금지. 질문에 대한 직접적 답변(결론, 성사 조건, 걸림돌)을 3~4문장으로 단정',
+                '질문에 대한 직접적 답변(결론, 성사 조건, 걸림돌)을 3~4문장으로 단정. "OO에 대한 질문에 대한 핵심풀이:" 같은 머리말·접두사 절대 금지',
             },
           },
           required: [
@@ -240,7 +251,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 - 질문자가 가장 알고 싶은 건 '지금 상황이 어떤지'와 '앞으로 어떻게 흘러가는지'다. 해결책은 그 뒤에 짧고 구체적으로 붙인다.
 - "~할 수 있습니다", "노력하세요", "긍정적으로 생각하세요", "소통이 중요합니다", "응원합니다" 같은 빈말·교과서 조언은 금지한다.
 - 대처 방안(action_advice)에서는 현실적 선택·보류 조건·금지 행동을 먼저 적고, 립서비스나 위로는 전체 분량의 15~20% 이내(1문장)로만 아주 살짝 섞는다.
-- 질문에 대한 핵심풀이(today_fortune_fact)는 '오늘의 운세'처럼 쓰지 말고 질문에 대한 직접적 판정·조건·변수만 적는다.
+- 질문에 대한 핵심풀이(today_fortune_fact)는 '오늘의 운세'처럼 쓰지 말고 질문에 대한 직접적 판정·조건·변수만 적는다. "OO에 대한 질문에 대한 핵심풀이:" 같은 접두사·머리말은 절대 붙이지 않는다.
 `.trim();
 
     const tarotSystemPrompt = `
@@ -254,7 +265,7 @@ ${sharedBanRule}
 2. inner_conflict(현재 상황): 지금 당사자·상대·조건이 어떤 힘의 관계에 놓여 있는지 5~7문장으로 구체 묘사.
 3. flow_and_warning(앞으로의 전개): 앞으로의 흐름, 분기점, 방치 시 현실에서 벌어질 결과를 5~7문장으로 서술.
 4. action_advice(현실적 대응): 지금 취할 구체적 행동·타이밍·피해야 할 수를 먼저 제시하고, 짧은 립서비스 1문장만 살짝 가미.
-5. today_fortune_fact(질문에 대한 핵심풀이): 질문에 대한 직접적 결론과 성립 조건을 3~4문장으로 단정.
+5. today_fortune_fact(질문에 대한 핵심풀이): 접두사 없이 질문에 대한 직접적 결론과 성립 조건을 3~4문장으로 단정.
 `.trim();
 
     const sajuSystemPrompt = `
@@ -271,7 +282,7 @@ ${sharedBanRule}
 5. inner_conflict(현재 명식·상황): 현재 질문 맥락에서 기질이 강점으로 작동하는 지점과 막히는 지점을 5~7문장으로 구체 서술.
 6. flow_and_warning(앞으로의 흐름): 대운·세운 및 현실 조건이 앞으로 어떻게 이동할지와 리스크를 5~7문장으로 서술.
 7. action_advice(현실적 대응): 실행 순서·보류 기준·금지 행동을 먼저 적고, 립서비스 1문장만 아주 적게 가미.
-8. today_fortune_fact(질문에 대한 핵심풀이): '오늘의 운세' 톤을 배제하고 질문에 대한 직접적 답변(결론, 성사 조건, 걸림돌)을 3~4문장으로 단정.
+8. today_fortune_fact(질문에 대한 핵심풀이): 접두사 없이 질문에 대한 직접적 답변(결론, 성사 조건, 걸림돌)을 3~4문장으로 단정.
 `.trim();
 
     const userPrompt = isSajuOnly
@@ -331,7 +342,15 @@ JSON 스키마의 모든 필드를 빠짐없이 채워 작성하세요.
       throw new Error('Incomplete structured fortune payload');
     }
 
-    return res.status(200).json(parsed);
+    const cleaned: FortuneApiResponse = {
+      ...parsed,
+      full_reading: {
+        ...parsed.full_reading,
+        today_fortune_fact: sanitizeCoreAnswerText(parsed.full_reading.today_fortune_fact),
+      },
+    };
+
+    return res.status(200).json(cleaned);
   } catch (err: any) {
     console.error('Fortune API Error:', err);
     return res.status(500).json({ error: err?.message || 'Internal Server Error' });
