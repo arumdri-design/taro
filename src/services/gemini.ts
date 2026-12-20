@@ -26,17 +26,8 @@ export interface FortuneFullReading {
   today_fortune_fact?: string;
 }
 
-export interface SajuFortuneBreakdown {
-  career_and_business: string;
-  wealth_fortune: string;
-  love_and_marriage: string;
-  personality_strengths: string;
-  personality_cautions: string;
-}
-
 export interface FortuneReadingResponse {
   hook_text: string;
-  saju_overview?: SajuFortuneBreakdown;
   full_reading: FortuneFullReading;
 }
 
@@ -87,10 +78,6 @@ function normalizeFortuneResponse(
         : obj) as Record<string, unknown>;
 
   const fr = (nested.full_reading ?? {}) as Record<string, unknown>;
-  const ov =
-    nested.saju_overview && typeof nested.saju_overview === 'object'
-      ? (nested.saju_overview as Record<string, unknown>)
-      : undefined;
 
   const hookText =
     typeof nested.hook_text === 'string' && nested.hook_text.trim()
@@ -99,19 +86,8 @@ function normalizeFortuneResponse(
         ? `"${fallbackQuestion}"와 관련해 지금은 겉으로 보이는 조건보다 내부 변수와 힘의 균형이 먼저 움직이는 상태입니다. 앞으로 몇 개월 안에 어떤 분기점이 열릴지 확인해 보세요.`
         : '현재 판세와 앞으로의 분기점을 짚어드립니다.';
 
-  const sajuOverview: SajuFortuneBreakdown | undefined = ov
-    ? {
-        career_and_business: String(ov.career_and_business ?? '').trim(),
-        wealth_fortune: String(ov.wealth_fortune ?? '').trim(),
-        love_and_marriage: String(ov.love_and_marriage ?? '').trim(),
-        personality_strengths: String(ov.personality_strengths ?? '').trim(),
-        personality_cautions: String(ov.personality_cautions ?? '').trim(),
-      }
-    : undefined;
-
   return {
     hook_text: hookText,
-    saju_overview: sajuOverview,
     full_reading: {
       inner_conflict: String(fr.inner_conflict ?? nested.inner_conflict ?? '').trim(),
       flow_and_warning: String(fr.flow_and_warning ?? nested.flow_and_warning ?? '').trim(),
@@ -254,8 +230,8 @@ export async function getSajuReading(
       const systemPrompt = [
         `당신은 '${reader.name}'(${reader.nameEn}) 사주 상담가입니다.`,
         reader.personality,
-        'MBTI는 제외하고, 정확한 날짜 대신 대략적 기간(몇 개월 단위 등)을 사용하세요. hook_text는 질문의 현재 상태와 변수를 3~4문장으로 쓰고, 직업·사업운, 재물운, 연애·결혼운, 성격(장점·주의점)을 현재·미래 흐름 위주 + 짧은 대응책으로 정리한 뒤 질문의 근본적인 현재·미래 상태 풀이를 출력하세요.',
-        '반드시 {"saju_overview":{"career_and_business":"...","wealth_fortune":"...","love_and_marriage":"...","personality_strengths":"...","personality_cautions":"..."},"hook_text":"...","full_reading":{"inner_conflict":"...","flow_and_warning":"...","action_advice":"...","today_fortune_fact":"..."}} 형태로만 응답하세요.',
+        '별도의 운세 항목 나열과 MBTI는 제외하고, 정확한 날짜 대신 대략적 기간(몇 개월 단위 등)을 사용하세요. hook_text는 질문의 현재 상태와 변수를 3~4문장으로 쓰고, full_reading과 질문의 근본적인 현재·미래 상태 풀이를 출력하세요.',
+        '반드시 {"hook_text":"...","full_reading":{"inner_conflict":"...","flow_and_warning":"...","action_advice":"...","today_fortune_fact":"..."}} 형태로만 응답하세요.',
       ].join('\n\n');
 
       const userPrompt = [
