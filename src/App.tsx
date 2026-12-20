@@ -59,11 +59,13 @@ interface PersistedSessionState {
   sajuMonth: string;
   sajuDay: string;
   sajuHour: string;
+  sajuSignature?: string;
   deckIds: Array<{ cardId: string; reversed: boolean }>;
   picked: number[];
   fortuneResult: StructuredFortuneResult | null;
   isFullReadingOpen: boolean;
   sajuResult: StructuredFortuneResult | null;
+  sajuQuestion?: string;
   isSajuFullReadingOpen: boolean;
   readerId: string;
 }
@@ -91,6 +93,16 @@ function getCurrentKoreaYear(): number {
   } catch {
     return 2026;
   }
+}
+
+function buildSajuSignature(
+  calendar: SajuCalendar,
+  year: string,
+  month: string,
+  day: string,
+  hour: string
+): string {
+  return [calendar, year.trim(), month.trim(), day.trim(), hour.trim()].join('|');
 }
 
 function sanitizeCoreAnswerText(text: unknown): string {
@@ -399,6 +411,10 @@ export default function App() {
       ? parseFortunePayload(savedSession.sajuResult, savedSession.question ?? '')
       : null
   );
+  const [sajuQuestion, setSajuQuestion] = useState<string>(savedSession?.sajuQuestion ?? '');
+  const [sajuSignature, setSajuSignature] = useState<string>(
+    savedSession?.sajuSignature ?? ''
+  );
   const [isSajuFullReadingOpen, setIsSajuFullReadingOpen] = useState<boolean>(
     Boolean(savedSession?.isSajuFullReadingOpen)
   );
@@ -417,9 +433,22 @@ export default function App() {
 
   const apiKey = 'server-managed';
 
+  const currentSajuSignature = useMemo(
+    () => buildSajuSignature(sajuCalendar, sajuYear, sajuMonth, sajuDay, sajuHour),
+    [sajuCalendar, sajuYear, sajuMonth, sajuDay, sajuHour]
+  );
+
   useEffect(() => {
     document.title = APP_TITLE;
   }, []);
+
+  useEffect(() => {
+    if (sajuSignature && sajuSignature !== currentSajuSignature) {
+      setSajuResult(null);
+      setSajuQuestion('');
+      setIsSajuFullReadingOpen(false);
+    }
+  }, [sajuSignature, currentSajuSignature]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -469,11 +498,13 @@ export default function App() {
         sajuMonth,
         sajuDay,
         sajuHour,
+        sajuSignature,
         deckIds: deck.map((d) => ({ cardId: d.card.id, reversed: d.reversed })),
         picked,
         fortuneResult,
         isFullReadingOpen,
         sajuResult,
+        sajuQuestion,
         isSajuFullReadingOpen,
         readerId: reader.id,
       };
@@ -491,11 +522,13 @@ export default function App() {
     sajuMonth,
     sajuDay,
     sajuHour,
+    sajuSignature,
     deck,
     picked,
     fortuneResult,
     isFullReadingOpen,
     sajuResult,
+    sajuQuestion,
     isSajuFullReadingOpen,
     reader.id,
   ]);
@@ -624,6 +657,8 @@ export default function App() {
     setFortuneResult(null);
     setIsFullReadingOpen(false);
     setSajuResult(null);
+    setSajuQuestion('');
+    setSajuSignature('');
     setIsSajuFullReadingOpen(false);
     setError('');
   }, [detailAd, sajuDetailAd]);
@@ -660,6 +695,7 @@ export default function App() {
     setFortuneResult(null);
     setIsFullReadingOpen(false);
     setSajuResult(null);
+    setSajuQuestion('');
     setIsSajuFullReadingOpen(false);
     setError('');
     setTimeout(() => setStage('select'), 1600);
@@ -807,10 +843,20 @@ export default function App() {
     setFortuneResult(null);
     setIsFullReadingOpen(false);
 
-    if (sajuResult) {
+    const sameSajuAndQuestion =
+      sajuResult &&
+      sajuSignature === currentSajuSignature &&
+      sajuQuestion === trimmedQuestion;
+
+    if (sameSajuAndQuestion) {
       setStage('saju-result');
       return;
     }
+
+    const lockedMbtiFromPrev =
+      sajuResult && sajuSignature === currentSajuSignature
+        ? sajuResult.mbti_estimate
+        : undefined;
 
     const previousStage = stage;
     setLoadingLabel('사주 명식과 근접 성향을 분석하고 있습니다...');
@@ -842,18 +888,34 @@ export default function App() {
 
       setSajuResult({
         ...parsed,
+        mbti_estimate: lockedMbtiFromPrev || parsed.mbti_estimate,
         full_reading: {
           ...parsed.full_reading,
           today_fortune_fact: apiFact || buildQuestionCoreFallback(trimmedQuestion),
         },
       });
+      setSajuQuestion(trimmedQuestion);
+      setSajuSignature(currentSajuSignature);
       setIsSajuFullReadingOpen(false);
       setStage('saju-result');
     } catch (err) {
       setError(err instanceof Error ? err.message : '사주 풀이 중 오류가 발생했어요.');
       setStage(previousStage === 'loading' ? 'question' : previousStage);
     }
-  }, [buildSajuPayload, bgm, detailAd, sajuDetailAd, sajuResult, stage, question, reader, currentYear]);
+  }, [
+    buildSajuPayload,
+    bgm,
+    detailAd,
+    sajuDetailAd,
+    sajuResult,
+    sajuSignature,
+    currentSajuSignature,
+    sajuQuestion,
+    stage,
+    question,
+    reader,
+    currentYear,
+  ]);
 
   const copyResult = async () => {
     const isSajuStage = stage === 'saju-result';
@@ -1744,7 +1806,7 @@ export default function App() {
               <article className="rounded-2xl gold-border bg-night-900/90 backdrop-blur-sm p-4 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-serif text-gold-400">
-                    원국 기질 근접 추정 · I/E 체감 상이 가능
+                    사주 원국 고정 성향 · I/E 체감 상이 가능
                   </span>
                   <span className="px-2.5 py-0.5 rounded-full text-xs font-serif font-bold bg-gold-500/20 border border-gold-400/60 text-gold-200 tracking-wider">
                     {sajuResult.mbti_estimate || '분석 대기'}
