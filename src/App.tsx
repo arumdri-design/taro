@@ -201,9 +201,9 @@ function parseFortunePayload(raw: unknown): StructuredFortuneResult {
 function buildQuestionCoreFallback(questionText: string): string {
   const q = questionText.trim();
   if (!q) {
-    return '오늘 흐름은 현실 조건과 실행 순서를 냉정히 점검하는 쪽이 핵심입니다.';
+    return '현재 흐름은 현실 조건과 실행 순서를 냉정히 점검하는 쪽이 핵심입니다.';
   }
-  return `"${q}" 질문에 대해 핵심 사주로 보면, 현재 성사 조건과 변수부터 정확히 가려내는 것이 중요합니다.`;
+  return `"${q}" 질문에 대해 사주 원국 기준으로 보면, 지금 성사 조건과 변수부터 정확히 가려내는 것이 핵심입니다.`;
 }
 
 function loadSavedSession(): Partial<PersistedSessionState> | null {
@@ -282,15 +282,15 @@ export default function App() {
     Boolean(savedSession?.isFullReadingOpen)
   );
 
-  const [showSajuAdPrompt, setShowSajuAdPrompt] = useState(false);
-  const [sajuAdFinished, setSajuAdFinished] = useState(false);
   const [sajuResult, setSajuResult] = useState<StructuredFortuneResult | null>(
     savedSession?.sajuResult ?? null
   );
   const [isSajuFullReadingOpen, setIsSajuFullReadingOpen] = useState<boolean>(
     Boolean(savedSession?.isSajuFullReadingOpen)
   );
-  const [isSajuApiLoading, setIsSajuApiLoading] = useState(false);
+  const [loadingLabel, setLoadingLabel] = useState<string>(
+    '사주 기질과 카드의 흐름을 읽고 있습니다...'
+  );
 
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
@@ -299,7 +299,6 @@ export default function App() {
 
   const detailAd = useRewardedAdGate({ simulatedDurationMs: 3000 });
   const sajuDetailAd = useRewardedAdGate({ simulatedDurationMs: 3000 });
-  const sajuAd = useRewardedAdGate({ simulatedDurationMs: 3000 });
   const autoSubmittedPickRef = useRef(false);
 
   const apiKey = 'server-managed';
@@ -387,14 +386,6 @@ export default function App() {
     reader.id,
   ]);
 
-  useEffect(() => {
-    if (sajuAdFinished && sajuResult && !isSajuApiLoading) {
-      setShowSajuAdPrompt(false);
-      setSajuAdFinished(false);
-      setStage('saju-result');
-    }
-  }, [sajuAdFinished, sajuResult, isSajuApiLoading]);
-
   const buildSajuPayload = useCallback((): SajuInput | undefined => {
     const y = parseInt(sajuYear, 10);
     const m = parseInt(sajuMonth, 10);
@@ -458,10 +449,10 @@ export default function App() {
     const { inner_conflict, flow_and_warning, action_advice, today_fortune_fact } =
       fortuneResult.full_reading;
     return [
-      inner_conflict ? `[내면 갈등 및 기질·카드 충돌]\n${inner_conflict}` : '',
+      inner_conflict ? `[내면 갈등과 기질·카드 충돌]\n${inner_conflict}` : '',
       flow_and_warning ? `[상황 흐름 및 현실적 경고]\n${flow_and_warning}` : '',
       action_advice ? `[당장 취할 현실적 대처]\n${action_advice}` : '',
-      today_fortune_fact ? `[오늘의 운세]\n${today_fortune_fact}` : '',
+      today_fortune_fact ? `[타로 핵심 결론]\n${today_fortune_fact}` : '',
     ]
       .filter(Boolean)
       .join('\n\n');
@@ -479,7 +470,7 @@ export default function App() {
       inner_conflict ? `[타고난 사주 기질과 원국 구조]\n${inner_conflict}` : '',
       flow_and_warning ? `[인생 대운·세운 흐름과 주의점]\n${flow_and_warning}` : '',
       action_advice ? `[기질을 살리는 현실적 대처]\n${action_advice}` : '',
-      today_fortune_fact ? `[오늘의 운세]\n${today_fortune_fact}` : '',
+      today_fortune_fact ? `[질문에 대한 핵심풀이]\n${today_fortune_fact}` : '',
     ]
       .filter(Boolean)
       .join('\n\n');
@@ -488,7 +479,6 @@ export default function App() {
   const goHome = useCallback(() => {
     detailAd.cancelAd();
     sajuDetailAd.cancelAd();
-    sajuAd.cancelAd();
     autoSubmittedPickRef.current = false;
     setIsMenuOpen(false);
     setActiveInfoModal(null);
@@ -507,13 +497,10 @@ export default function App() {
     setRevealFlipped(false);
     setFortuneResult(null);
     setIsFullReadingOpen(false);
-    setShowSajuAdPrompt(false);
-    setSajuAdFinished(false);
     setSajuResult(null);
     setIsSajuFullReadingOpen(false);
-    setIsSajuApiLoading(false);
     setError('');
-  }, [detailAd, sajuDetailAd, sajuAd]);
+  }, [detailAd, sajuDetailAd]);
 
   const openInfoModalFromMenu = (modal: InfoModalType) => {
     setIsMenuOpen(false);
@@ -537,7 +524,6 @@ export default function App() {
     }
     detailAd.cancelAd();
     sajuDetailAd.cancelAd();
-    sajuAd.cancelAd();
     autoSubmittedPickRef.current = false;
     setIsMenuOpen(false);
     setStage('shuffle');
@@ -547,14 +533,11 @@ export default function App() {
     setRevealFlipped(false);
     setFortuneResult(null);
     setIsFullReadingOpen(false);
-    setShowSajuAdPrompt(false);
-    setSajuAdFinished(false);
     setSajuResult(null);
     setIsSajuFullReadingOpen(false);
-    setIsSajuApiLoading(false);
     setError('');
     setTimeout(() => setStage('select'), 1600);
-  }, [question, sajuYear, sajuMonth, sajuDay, bgm, detailAd, sajuDetailAd, sajuAd]);
+  }, [question, sajuYear, sajuMonth, sajuDay, bgm, detailAd, sajuDetailAd]);
 
   const pickCard = (index: number) => {
     if (
@@ -591,12 +574,10 @@ export default function App() {
 
       detailAd.cancelAd();
       sajuDetailAd.cancelAd();
-      sajuAd.cancelAd();
+      setLoadingLabel('사주 기질과 카드의 흐름을 읽고 있습니다...');
       setStage('loading');
       setError('');
       setIsFullReadingOpen(false);
-      setShowSajuAdPrompt(false);
-      setSajuAdFinished(false);
 
       try {
         const saju = buildSajuPayload();
@@ -627,7 +608,6 @@ export default function App() {
       deck,
       detailAd,
       sajuDetailAd,
-      sajuAd,
       buildSajuPayload,
       question,
       reader,
@@ -670,56 +650,40 @@ export default function App() {
     });
   };
 
-  const handleClickSajuButton = () => {
-    if (sajuAd.isAdPlaying) return;
+  const startSajuReading = useCallback(async () => {
     const saju = buildSajuPayload();
     if (!saju) {
       setError('사주 풀이를 위해 생년월일(연·월·일)을 입력해 주세요.');
       return;
     }
+
     try {
       bgm.start();
     } catch {
       // 무시
     }
+
+    detailAd.cancelAd();
+    sajuDetailAd.cancelAd();
+    autoSubmittedPickRef.current = false;
+    setIsMenuOpen(false);
     setError('');
-    setShowSajuAdPrompt(true);
-  };
-
-  const handleViewSavedSajuResult = () => {
-    if (!sajuResult) return;
-    setError('');
-    setShowSajuAdPrompt(false);
-    setSajuAdFinished(false);
-    setStage('saju-result');
-  };
-
-  const handleCloseSajuPopup = () => {
-    if (sajuAd.isAdPlaying) return;
-    setShowSajuAdPrompt(false);
-  };
-
-  const handleProceedSajuWithAd = async () => {
-    const saju = buildSajuPayload();
-    if (!saju) {
-      setError('사주 풀이를 위해 생년월일(연·월·일)을 입력해 주세요.');
-      return;
-    }
-
-    setError('');
-    setSajuAdFinished(false);
-
-    sajuAd.startAd({
-      onRewarded: () => {
-        setSajuAdFinished(true);
-      },
-    });
+    setDeck([]);
+    setPicked([]);
+    setRevealingIndex(null);
+    setRevealFlipped(false);
+    setFortuneResult(null);
+    setIsFullReadingOpen(false);
 
     if (sajuResult) {
+      setStage('saju-result');
       return;
     }
 
-    setIsSajuApiLoading(true);
+    const previousStage = stage;
+    setLoadingLabel('사주 명식과 MBTI 성향을 분석하고 있습니다...');
+    setStage('loading');
+
     try {
       const trimmedQuestion = question.trim();
       const responseData = await (getSajuReading as unknown as (
@@ -750,14 +714,12 @@ export default function App() {
         },
       });
       setIsSajuFullReadingOpen(false);
+      setStage('saju-result');
     } catch (err) {
-      sajuAd.cancelAd();
-      setSajuAdFinished(false);
       setError(err instanceof Error ? err.message : '사주 풀이 중 오류가 발생했어요.');
-    } finally {
-      setIsSajuApiLoading(false);
+      setStage(previousStage === 'loading' ? 'question' : previousStage);
     }
-  };
+  }, [buildSajuPayload, bgm, detailAd, sajuDetailAd, sajuResult, stage, question, reader]);
 
   const copyResult = async () => {
     const isSajuStage = stage === 'saju-result';
@@ -1008,7 +970,7 @@ export default function App() {
                   <strong className="text-gold-300">2. 면책 고지:</strong> 풀이 결과는 미래를 단정하거나 보장하지 않으며, 법률·의료·재무·투자 등 중대한 의사결정의 근거로 사용할 수 없습니다. 최종 선택과 판단에 따른 책임은 이용자 본인에게 있습니다.
                 </p>
                 <p>
-                  <strong className="text-gold-300">3. 광고 및 이용 안내:</strong> 기본 서비스는 무료로 제공되며, 상세 풀이 및 사주 풀이 열람 시 전체화면 광고가 노출될 수 있습니다.
+                  <strong className="text-gold-300">3. 광고 및 이용 안내:</strong> 기본 서비스는 무료로 제공되며, 상세 풀이 및 사주 상세 풀이 열람 시 전체화면 광고가 노출될 수 있습니다.
                 </p>
               </div>
             )}
@@ -1082,7 +1044,7 @@ export default function App() {
                 <div className="rounded-xl bg-night-800/80 border border-gold-500/25 p-2.5 space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[11.5px] text-gold-400 font-serif">
-                      사주 정보 (정확한 타로·사주 상담을 위해 필요한 정보입니다)
+                      사주 정보 (타로·사주 풀이의 기본 정보로 사용됩니다)
                     </span>
                   </div>
 
@@ -1251,7 +1213,7 @@ export default function App() {
 
                   <button
                     type="button"
-                    onClick={handleClickSajuButton}
+                    onClick={() => void startSajuReading()}
                     className="w-full flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs sm:text-sm font-bold border border-gold-400/70 bg-night-800 text-gold-200 shadow-lg hover:bg-gold-500/15 transition-all active:scale-[0.98]"
                   >
                     <CalendarIcon className="w-4 h-4 text-gold-400 shrink-0" />
@@ -1475,13 +1437,11 @@ export default function App() {
                   strokeWidth={1.2}
                 />
               </div>
-              <p className="font-serif text-gold-300 text-sm animate-pulse">
-                사주 기질과 카드의 흐름을 읽고 있습니다...
-              </p>
+              <p className="font-serif text-gold-300 text-sm animate-pulse">{loadingLabel}</p>
             </section>
           )}
 
-          {/* 타로 결과 화면 */}
+          {/* 타로 결과 화면 (독립 2버튼) */}
           {stage === 'result' && (
             <section className="mt-4 animate-fade-in-up space-y-3.5">
               <div className="text-center mb-2">
@@ -1587,7 +1547,7 @@ export default function App() {
                       {fortuneResult.full_reading.today_fortune_fact && (
                         <div className="pt-3 border-t border-gold-500/25">
                           <h3 className="text-xs font-serif font-bold text-gold-400 mb-1">
-                            오늘의 운세
+                            타로 핵심 결론
                           </h3>
                           <p className="text-xs sm:text-sm text-gold-100/95 leading-[1.7] font-serif whitespace-pre-wrap">
                             {fortuneResult.full_reading.today_fortune_fact}
@@ -1603,11 +1563,11 @@ export default function App() {
                       </div>
                     )}
 
-                    <div className="grid grid-cols-3 gap-1.5 pt-1">
+                    <div className="grid grid-cols-2 gap-2 pt-1">
                       <button
                         type="button"
                         onClick={copyResult}
-                        className="flex items-center justify-center gap-1 rounded-xl py-2.5 text-[11px] font-bold border border-gold-500/40 bg-night-800 text-gold-300 hover:bg-gold-500/10 transition-all"
+                        className="flex items-center justify-center gap-1 rounded-xl py-2.5 text-xs font-bold border border-gold-500/40 bg-night-800 text-gold-300 hover:bg-gold-500/10 transition-all"
                       >
                         {copied ? (
                           <>
@@ -1622,30 +1582,10 @@ export default function App() {
                         )}
                       </button>
 
-                      {sajuResult ? (
-                        <button
-                          type="button"
-                          onClick={handleViewSavedSajuResult}
-                          className="flex items-center justify-center gap-1 rounded-xl py-2.5 text-[11px] font-bold border border-gold-400/60 bg-gold-500/15 text-gold-200 hover:bg-gold-500/25 transition-all"
-                        >
-                          <CalendarIcon className="w-3.5 h-3.5 shrink-0" />
-                          사주결과 보기
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={handleClickSajuButton}
-                          className="flex items-center justify-center gap-1 rounded-xl py-2.5 text-[11px] font-bold border border-gold-400/60 bg-gold-500/15 text-gold-200 hover:bg-gold-500/25 transition-all"
-                        >
-                          <CalendarIcon className="w-3.5 h-3.5 shrink-0" />
-                          사주풀이
-                        </button>
-                      )}
-
                       <button
                         type="button"
                         onClick={goHome}
-                        className="flex items-center justify-center rounded-xl py-2.5 text-[11px] font-bold bg-gradient-to-r from-gold-500 to-gold-400 text-night-950 shadow-lg hover:brightness-110 transition-all"
+                        className="flex items-center justify-center rounded-xl py-2.5 text-xs font-bold bg-gradient-to-r from-gold-500 to-gold-400 text-night-950 shadow-lg hover:brightness-110 transition-all"
                       >
                         새로운 질문하기
                       </button>
@@ -1656,50 +1596,7 @@ export default function App() {
             </section>
           )}
 
-          {/* 사주풀이 중앙 팝업 메뉴 */}
-          {showSajuAdPrompt && (
-            <div
-              onClick={handleCloseSajuPopup}
-              className="fixed inset-0 z-50 flex items-center justify-center bg-night-950/85 backdrop-blur-md p-4 animate-fade-in"
-            >
-              <div
-                className="w-full max-w-sm rounded-2xl gold-border bg-night-900 p-5 text-center shadow-2xl space-y-4 animate-scale-up"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <p className="text-xs font-serif text-gold-400 tracking-wider">사주 풀이</p>
-                <p className="text-sm text-gold-100 font-serif leading-relaxed whitespace-pre-line">
-                  {'사주 풀이를 진행하는 동안\n광고가 노출됩니다\n사주 풀이를 확인하시겠습니까?'}
-                </p>
-
-                {!sajuAd.isAdPlaying ? (
-                  <div className="grid grid-cols-2 gap-2.5 pt-1">
-                    <button
-                      type="button"
-                      onClick={handleProceedSajuWithAd}
-                      className="rounded-xl py-2.5 text-xs font-bold bg-gradient-to-r from-gold-500 to-gold-400 text-night-950 shadow-lg hover:brightness-110 transition-all"
-                    >
-                      진행하기
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleCloseSajuPopup}
-                      className="rounded-xl py-2.5 text-xs font-bold border border-gold-500/35 bg-night-800 text-mystic-300 hover:bg-night-700 transition-all"
-                    >
-                      취소
-                    </button>
-                  </div>
-                ) : (
-                  <div className="w-full rounded-xl border border-gold-400/50 bg-night-800 py-3 text-xs font-bold text-gold-300">
-                    {!sajuAdFinished
-                      ? `사주 풀이 진행 중... 광고 노출 (${sajuAd.elapsedSec}초 경과)`
-                      : '사주 풀이 결과를 마무리하는 중입니다...'}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* 사주풀이 결과 화면: 최상단 MBTI -> 사주 본원 핵심 -> 타로와 동일한 상세풀이 광고 게이트 */}
+          {/* 사주풀이 결과 화면 (독립 2버튼: 최상단 MBTI -> 사주 본원 핵심 -> 상세풀이 광고 게이트) */}
           {stage === 'saju-result' && sajuResult && (
             <section className="mt-4 animate-fade-in-up space-y-3.5">
               <div className="text-center mb-2">
@@ -1712,7 +1609,6 @@ export default function App() {
                 </p>
               </div>
 
-              {/* 1. 최상단: 사주 기반 추정 MBTI */}
               {sajuResult.mbti_estimate && (
                 <article className="rounded-2xl gold-border bg-night-900/90 backdrop-blur-sm p-4">
                   <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -1731,7 +1627,6 @@ export default function App() {
                 </article>
               )}
 
-              {/* 2. 사주 전체 핵심(심리 호기심 유도) */}
               {sajuResult.hook_text && (
                 <article className="rounded-2xl gold-border bg-night-900/85 backdrop-blur-sm p-4">
                   <p className="text-[11px] font-serif text-gold-400 mb-1">사주 본원 핵심</p>
@@ -1741,7 +1636,6 @@ export default function App() {
                 </article>
               )}
 
-              {/* 3. 상세 풀이 광고 게이트 (타로 결과 화면과 동일) */}
               {!isSajuFullReadingOpen ? (
                 <div className="rounded-2xl gold-border bg-night-900/70 backdrop-blur-sm p-4 text-center space-y-3">
                   <p className="text-xs sm:text-sm text-gold-100 font-serif leading-relaxed whitespace-pre-line">
@@ -1794,7 +1688,7 @@ export default function App() {
                     {sajuResult.full_reading.today_fortune_fact && (
                       <div className="pt-3 border-t border-gold-500/25">
                         <h3 className="text-xs font-serif font-bold text-gold-400 mb-1">
-                          오늘의 운세
+                          질문에 대한 핵심풀이
                         </h3>
                         <p className="text-xs sm:text-sm text-gold-100/95 leading-[1.7] font-serif whitespace-pre-wrap">
                           {sajuResult.full_reading.today_fortune_fact}
@@ -1803,11 +1697,11 @@ export default function App() {
                     )}
                   </article>
 
-                  <div className="grid grid-cols-3 gap-1.5 pt-1">
+                  <div className="grid grid-cols-2 gap-2 pt-1">
                     <button
                       type="button"
                       onClick={copyResult}
-                      className="flex items-center justify-center gap-1 rounded-xl py-2.5 text-[11px] font-bold border border-gold-500/40 bg-night-800 text-gold-300 hover:bg-gold-500/10 transition-all"
+                      className="flex items-center justify-center gap-1 rounded-xl py-2.5 text-xs font-bold border border-gold-500/40 bg-night-800 text-gold-300 hover:bg-gold-500/10 transition-all"
                     >
                       {copied ? (
                         <>
@@ -1824,17 +1718,8 @@ export default function App() {
 
                     <button
                       type="button"
-                      onClick={() => setStage('result')}
-                      disabled={!fortuneResult}
-                      className="flex items-center justify-center rounded-xl py-2.5 text-[11px] font-bold border border-gold-400/60 bg-gold-500/15 text-gold-200 hover:bg-gold-500/25 disabled:opacity-40 transition-all"
-                    >
-                      타로결과 보기
-                    </button>
-
-                    <button
-                      type="button"
                       onClick={goHome}
-                      className="flex items-center justify-center rounded-xl py-2.5 text-[11px] font-bold bg-gradient-to-r from-gold-500 to-gold-400 text-night-950 shadow-lg hover:brightness-110 transition-all"
+                      className="flex items-center justify-center rounded-xl py-2.5 text-xs font-bold bg-gradient-to-r from-gold-500 to-gold-400 text-night-950 shadow-lg hover:brightness-110 transition-all"
                     >
                       새로운 질문하기
                     </button>
