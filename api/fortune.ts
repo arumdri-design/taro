@@ -22,6 +22,14 @@ const MBTI_VALUES = [
   'ISTP', 'ISFP', 'ESTP', 'ESFP',
 ] as const;
 
+type MbtiCode = (typeof MBTI_VALUES)[number];
+
+interface DeterministicMbtiProfile {
+  code: MbtiCode;
+  rationale: string;
+  twist: string;
+}
+
 function getKoreaDateInfo(): { label: string; year: number } {
   const now = new Date();
   const parts = new Intl.DateTimeFormat('ko-KR', {
@@ -38,6 +46,97 @@ function getKoreaDateInfo(): { label: string; year: number } {
     label: `${map.year ?? `${yearNum}년`} ${map.month ?? ''} ${map.day ?? ''} (${map.weekday ?? ''})`.trim(),
     year: yearNum,
   };
+}
+
+function hashSajuSeed(input: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/**
+ * 사주 원국(역법·생년월일·시주) 기반 순수 성향 MBTI 산출
+ * - 질문 내용, 상담가 페르소나, 세션 상태와 무관하게 동일 사주면 항상 동일 결과
+ */
+function deriveDeterministicSajuMbti(sajuRaw: any): DeterministicMbtiProfile | null {
+  if (!sajuRaw) return null;
+  const year = Number(sajuRaw.birthYear);
+  const month = Number(sajuRaw.birthMonth);
+  const day = Number(sajuRaw.birthDay);
+  if (!year || !month || !day) return null;
+
+  const calendar = sajuRaw.calendar === 'lunar' ? 'lunar' : 'solar';
+  const hourRaw =
+    sajuRaw.birthHour !== undefined &&
+    sajuRaw.birthHour !== null &&
+    String(sajuRaw.birthHour).trim() !== '' &&
+    !Number.isNaN(Number(sajuRaw.birthHour))
+      ? Number(sajuRaw.birthHour)
+      : -1;
+
+  // 천간·지지 계열 순환 지수 (오행 분포 근사)
+  const yearStemIdx = (((year - 4) % 10) + 10) % 10; // 0:갑 ~ 9:계
+  const monthBranchIdx = (((month + 1) % 12) + 12) % 12;
+  const daySeed = hashSajuSeed(`${calendar}:${year}-${month}-${day}`);
+  const dayStemIdx = daySeed % 10;
+  const hourBranchIdx = hourRaw >= 0 ? Math.floor(((hourRaw + 1) % 24) / 2) : 6;
+
+  // 오행 점수 (목:0, 화:1, 토:2, 금:3, 수:4)
+  const elemScores = [0, 0, 0, 0, 0];
+  elemScores[Math.floor(yearStemIdx / 2)] += 2;
+  elemScores[Math.floor(dayStemIdx / 2)] += 3;
+  elemScores[monthBranchIdx % 5] += 2;
+  if (hourRaw >= 0) {
+    elemScores[hourBranchIdx % 5] += 2;
+  }
+
+  const [wood, fire, earth, metal, water] = elemScores;
+  const yangDay = dayStemIdx % 2 === 0;
+
+  // E / I: 화·목·양간 성향 우세면 외향(E), 수·금·음간 성향 우세면 내향(I)
+  const eScore = fire * 1.2 + wood * 1.0 + (yangDay ? 0.6 : 0);
+  const iScore = water * 1.25 + metal * 1.05 + (!yangDay ? 0.6 : 0) + (hourRaw < 0 ? 0.4 : 0);
+  const ei = eScore >= iScore ? 'E' : 'I';
+
+  // N / S: 화·수(확장·통찰) 우세면 직관(N), 토·금(구조·검증) 우세면 감각(S)
+  const nScore = fire * 1.15 + water * 1.15;
+  const sScore = earth * 1.3 + metal * 1.2;
+  const ns = nScore >= sScore ? 'N' : 'S';
+
+  // T / F: 금·수(원칙·분석) 우세면 사고(T), 목·화(조화·관계) 우세면 감정(F)
+  const tScore = metal * 1.3 + water * 1.0;
+  const fScore = wood * 1.2 + fire * 1.05;
+  const tf = tScore >= fScore ? 'T' : 'F';
+
+  // J / P: 토·금(기준·정리) 우세면 판단(J), 목·수(유연·적응) 우세면 인식(P)
+  const jScore = earth * 1.25 + metal * 1.15 + (hourRaw >= 0 ? 0.4 : 0);
+  const pScore = wood * 1.2 + water * 1.1;
+  const jp = jScore >= pScore ? 'J' : 'P';
+
+  const code = `${ei}${ns}${tf}${jp}` as MbtiCode;
+  const calLabel = calendar === 'lunar' ? '음력' : '양력';
+  const hourLabel = hourRaw >= 0 ? `${hourRaw}시` : '시주 미상';
+
+  const elemNames = ['목(木)', '화(火)', '토(土)', '금(金)', '수(水)'];
+  const dominantElem = elemNames[elemScores.indexOf(Math.max(...elemScores))];
+
+  const rationale = `${calLabel} ${year}년 ${month}월 ${day}일(${hourLabel}) 원국에서 ${dominantElem} 기운이 중심을 이루며, ${
+    ns === 'N' ? '관념·흐름을 엮는 직관' : '실체·기준을 따지는 감각'
+  }과 ${
+    tf === 'T' ? '구조·손익 중심 사고' : '관계·맥락 중심 조율'
+  } 성향이 맞물려 ${code}에 해당합니다.`;
+
+  const twist =
+    ei === 'I'
+      ? `원국 기준 내향(${code}) 성향이지만, 기운이 응집되는 자리에서는 ${
+          jp === 'J' ? '결단·추진력' : '임기응변·순발력'
+        }이 밖으로 드러납니다.`
+      : `원국 기준 외향(${code}) 성향이지만, 에너지 소모가 커지면 혼자 정리하려는 내향(I) 기질이 고개를 듭니다.`;
+
+  return { code, rationale, twist };
 }
 
 function sanitizeCoreAnswerText(text: unknown): string {
@@ -138,17 +237,17 @@ const SAJU_JSON_SCHEMA = {
         mbti_estimate: {
           type: 'string',
           enum: [...MBTI_VALUES],
-          description: '사주 원국 기질 기준 근접 추정 MBTI 1개',
+          description: '사주 원국 성향만으로 산출된 MBTI 1개',
         },
         mbti_rationale: {
           type: 'string',
           description:
-            '추정 근거(1~2문장): 사주 원국의 사고·판단·행동 결이 왜 해당 유형에 가깝게 읽히는지 구체적으로 설명',
+            '사주 원국 성향 근거(1~2문장): 질문과 무관하게 원국의 오행·기질만 설명',
         },
         mbti_twist: {
           type: 'string',
           description:
-            '반전 포인트(1~2문장): 원국 흐름과 달리 실제 대인 에너지(I/E)는 다를 수 있거나, 압박 구간에서만 계획형(J) 모드가 켜지는 등 체감과 어긋날 수 있는 지점을 짚음',
+            '원국 성향의 반전 포인트(1~2문장): 질문과 무관하게 기질 내부의 대비만 설명',
         },
         hook_text: {
           type: 'string',
@@ -257,6 +356,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .join('\n');
 
     const sajuRaw = payload?.saju ?? payload?.input ?? null;
+    const sajuMbtiProfile = deriveDeterministicSajuMbti(sajuRaw);
+
     const hasSaju = Boolean(
       sajuRaw &&
         (sajuRaw.birthYear ||
@@ -314,27 +415,29 @@ ${sharedBanRule}
 5. today_fortune_fact(질문에 대한 핵심풀이): 접두사 없이 질문에 대한 직접적 결론과 성립 조건을 3~4문장으로 단정.
 `.trim();
 
+    const lockedMbtiCode = sajuMbtiProfile?.code ?? 'INTJ';
+
     const sajuSystemPrompt = `
 당신은 '${reader.name}'(${reader.nameEn})이라는 이름의 정통 사주 상담가입니다.
 페르소나 성향: ${reader.personality}
 
 ${sharedBanRule}
 
-[사주 해석 및 MBTI 추정 원칙]
-1. mbti_estimate: 생년월일시 원국 기질 기준 근접 추정 MBTI 1개.
-2. mbti_rationale: 원국의 사고·판단·행동 결이 왜 해당 유형에 가깝게 읽히는지 1~2문장으로 설명.
-3. mbti_twist: 원국 흐름과 실제 대인 에너지(I/E)가 다를 수 있거나, 외부 압박이 걸릴 때만 계획형(J) 모드가 작동하는 반전 지점을 1~2문장으로 짚음.
-4. hook_text: 명식 소개 없이 질문("${question}")의 핵심 판세와 반전 변수를 짚어 상세 풀이를 열게 만드는 2~3문장.
-5. inner_conflict(현재 명식·상황): 현재 질문 맥락에서 기질이 강점으로 작동하는 지점과 막히는 지점을 5~7문장으로 구체 서술.
-6. flow_and_warning(앞으로의 흐름): ${todayKst} 이후 세운·대운 및 현실 조건이 앞으로 어떻게 이동할지와 리스크를 5~7문장으로 서술.
-7. action_advice(현실적 대응): 실행 순서·보류 기준·금지 행동을 먼저 적고, 립서비스 1문장만 아주 적게 가미.
-8. today_fortune_fact(질문에 대한 핵심풀이): 접두사 없이 질문에 대한 직접적 답변(결론, 성사 조건, 걸림돌)을 3~4문장으로 단정.
+[사주 해석 및 MBTI 순수 원국 반영 원칙]
+- mbti_estimate는 반드시 "${lockedMbtiCode}"로 고정한다. 질문 내용이나 상담가 성향은 MBTI에 반영하지 않는다.
+- mbti_rationale과 mbti_twist는 오로지 사주 원국(역법·생년월일·시주·오행)에서 나오는 성향만 서술한다.
+- hook_text: 명식 소개 없이 질문("${question}")의 핵심 판세와 반전 변수를 짚어 상세 풀이를 열게 만드는 2~3문장.
+- inner_conflict(현재 명식·상황): 현재 질문 맥락에서 기질이 강점으로 작동하는 지점과 막히는 지점을 5~7문장으로 구체 서술.
+- flow_and_warning(앞으로의 흐름): ${todayKst} 이후 세운·대운 및 현실 조건이 앞으로 어떻게 이동할지와 리스크를 5~7문장으로 서술.
+- action_advice(현실적 대응): 실행 순서·보류 기준·금지 행동을 먼저 적고, 립서비스 1문장만 아주 적게 가미.
+- today_fortune_fact(질문에 대한 핵심풀이): 접두사 없이 질문에 대한 직접적 답변(결론, 성사 조건, 걸림돌)을 3~4문장으로 단정.
 `.trim();
 
     const userPrompt = isSajuOnly
       ? `
 [기준 시점]: ${todayKst} (반드시 이 시점 이후의 흐름과 ${nextYear}년 중심 전망으로 작성)
-[풀이 유형]: 사주 기반 추정 성향(근거+반전) + 현재·미래 사주 흐름 + 질문에 대한 핵심풀이
+[원국 산출 MBTI]: ${lockedMbtiCode}
+[풀이 유형]: 사주 원국 성향(근거+반전) + 현재·미래 사주 흐름 + 질문에 대한 핵심풀이
 [사주 정보]: ${sajuText}
 [질문]: "${question}"
 
@@ -392,6 +495,13 @@ JSON 스키마의 모든 필드를 빠짐없이 채워 작성하세요.
 
     const cleaned: FortuneApiResponse = {
       ...parsed,
+      mbti_estimate: isSajuOnly ? lockedMbtiCode : parsed.mbti_estimate,
+      mbti_rationale: isSajuOnly
+        ? sanitizePastYearLead(sajuMbtiProfile?.rationale ?? parsed.mbti_rationale ?? '', currentYear)
+        : parsed.mbti_rationale,
+      mbti_twist: isSajuOnly
+        ? sanitizePastYearLead(sajuMbtiProfile?.twist ?? parsed.mbti_twist ?? '', currentYear)
+        : parsed.mbti_twist,
       hook_text: sanitizePastYearLead(parsed.hook_text, currentYear),
       full_reading: {
         inner_conflict: sanitizePastYearLead(parsed.full_reading.inner_conflict, currentYear),
