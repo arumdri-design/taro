@@ -34,12 +34,12 @@ export interface SajuReadingInput extends SajuInput {
 }
 
 const READING_STYLE_DIRECTIVE = {
-  tone: 'factual_and_core_first',
+  tone: 'situation_first_realistic',
   hookRule:
-    '단순 명식 요약 금지. 질문의 명분과 숨은 변수·반전 포인트를 찔러 사용자가 질문에 대한 결과물을 당장 확인하고 싶게 만드는 2~3문장 작성',
-  lipServiceRule: '상황에 맞는 짤막한 립서비스는 1문장 이내로만 가볍게 포함',
-  sajuScope: '사주 기반 추정 MBTI + 전체 사주 원국·기질·대운·세운과 현실 대처 위주 풀이',
-  todayFortuneFactScope: '입력된 질문에 대한 핵심적이고 정확한 답변(결론, 성사 조건, 걸림돌)',
+    '질문의 현재 판세와 앞으로의 분기점·숨은 변수를 짚어 상세 풀이를 열게 만드는 2~3문장',
+  lipServiceRule: '현실적 대응 뒤 립서비스·위로는 1문장 이내(전체 비중 20% 이하)로만 가미',
+  sajuScope: '사주 원국 기반 근접 추정 성향 + 현재·미래 흐름 + 질문에 대한 핵심풀이',
+  todayFortuneFactScope: '질문에 대한 직접적 판정·성사 조건·변수 (오늘의 운세 금지)',
 } as const;
 
 function getCardMeaningSafe(card: TarotCard | undefined, reversed: boolean): string {
@@ -147,13 +147,11 @@ async function callFortuneApi(
     throw new Error(serverMsg);
   }
 
-  // 1) { mbti_estimate, mbti_rationale, hook_text, full_reading } 구조화 응답 우선 처리
   const directStructured = normalizeStructuredFortune(data);
   if (directStructured) {
     return directStructured;
   }
 
-  // 2) 문자열 응답 또는 래핑된 문자열/JSON 응답 처리
   const text =
     data?.result || data?.reading || data?.text || data?.message || data?.content;
   if (typeof text === 'string' && text.trim()) {
