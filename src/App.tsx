@@ -147,8 +147,8 @@ function normalizeMbtiCode(raw: unknown): string | undefined {
 function parseFortunePayload(raw: unknown, questionText = ''): StructuredFortuneResult {
   const q = questionText.trim();
   const fallbackHook = q
-    ? `"${q}"에서 당신이 놓치고 있는 건 의지 부족이 아니라 판을 뒤집는 결정적 조건 하나입니다. 이 명식이 가리키는 승부처와 함정을 상세 풀이에서 바로 확인하세요.`
-    : '겉으로 드러난 태도와 명식의 중심축이 정면으로 어긋나 있습니다. 상세 풀이에서 판을 가르는 핵심 조건을 확인하세요.';
+    ? `"${q}"에서 지금 먼저 봐야 할 건 현재 판세와 앞으로의 분기점입니다. 상세 풀이에서 숨은 변수와 실제 귀결을 확인하세요.`
+    : '현재 판세와 앞으로의 분기점이 맞물려 있습니다. 상세 풀이에서 결정적 변수를 확인하세요.';
 
   if (typeof raw === 'string') {
     const cleaned = raw
@@ -237,9 +237,9 @@ function parseFortunePayload(raw: unknown, questionText = ''): StructuredFortune
 function buildQuestionCoreFallback(questionText: string): string {
   const q = questionText.trim();
   if (!q) {
-    return '현재 흐름은 현실 조건과 실행 순서를 냉정히 점검하는 쪽이 핵심입니다.';
+    return '현재 국면에서 성립 조건과 걸림돌을 먼저 가려내는 것이 핵심입니다.';
   }
-  return `"${q}" 질문에 대해 사주 원국 기준으로 보면, 지금 성사 조건과 변수부터 정확히 가려내는 것이 핵심입니다.`;
+  return `"${q}" 질문에 대한 핵심 판정은 현재 조건의 성립 여부와 막히는 변수를 먼저 분리해 보는 데 있습니다.`;
 }
 
 function loadSavedSession(): Partial<PersistedSessionState> | null {
@@ -485,10 +485,10 @@ export default function App() {
     const { inner_conflict, flow_and_warning, action_advice, today_fortune_fact } =
       fortuneResult.full_reading;
     return [
-      inner_conflict ? `[내면 갈등과 기질·카드 충돌]\n${inner_conflict}` : '',
-      flow_and_warning ? `[상황 흐름 및 현실적 경고]\n${flow_and_warning}` : '',
-      action_advice ? `[당장 취할 현실적 대처]\n${action_advice}` : '',
-      today_fortune_fact ? `[타로 핵심 결론]\n${today_fortune_fact}` : '',
+      inner_conflict ? `[현재 상황과 기질·카드 충돌]\n${inner_conflict}` : '',
+      flow_and_warning ? `[앞으로의 전개와 현실 경고]\n${flow_and_warning}` : '',
+      action_advice ? `[현실적 대응 (짧은 위로 포함)]\n${action_advice}` : '',
+      today_fortune_fact ? `[질문에 대한 핵심풀이]\n${today_fortune_fact}` : '',
     ]
       .filter(Boolean)
       .join('\n\n');
@@ -500,12 +500,12 @@ export default function App() {
       sajuResult.full_reading;
     return [
       sajuResult.mbti_estimate
-        ? `[사주 기반 추정 MBTI: ${sajuResult.mbti_estimate}]${sajuResult.mbti_rationale ? `\n${sajuResult.mbti_rationale}` : ''}`
+        ? `[원국 기질 근접 추정: ${sajuResult.mbti_estimate}]${sajuResult.mbti_rationale ? `\n${sajuResult.mbti_rationale}` : ''}`
         : '',
       sajuResult.hook_text ? `[사주 본원 핵심]\n${sajuResult.hook_text}` : '',
-      inner_conflict ? `[타고난 사주 기질과 원국 구조]\n${inner_conflict}` : '',
-      flow_and_warning ? `[인생 대운·세운 흐름과 주의점]\n${flow_and_warning}` : '',
-      action_advice ? `[기질을 살리는 현실적 대처]\n${action_advice}` : '',
+      inner_conflict ? `[현재 명식·상황 진단]\n${inner_conflict}` : '',
+      flow_and_warning ? `[앞으로의 흐름과 분기점]\n${flow_and_warning}` : '',
+      action_advice ? `[현실적 대응 (짧은 위로 포함)]\n${action_advice}` : '',
       today_fortune_fact ? `[질문에 대한 핵심풀이]\n${today_fortune_fact}` : '',
     ]
       .filter(Boolean)
@@ -717,7 +717,7 @@ export default function App() {
     }
 
     const previousStage = stage;
-    setLoadingLabel('사주 명식과 MBTI 성향을 분석하고 있습니다...');
+    setLoadingLabel('사주 명식과 근접 성향을 분석하고 있습니다...');
     setStage('loading');
 
     try {
@@ -762,7 +762,7 @@ export default function App() {
     const shareBody = isSajuStage
       ? isSajuFullReadingOpen
         ? sajuFullReadingText
-        : `${sajuResult?.mbti_estimate ? `[사주 기반 추정 MBTI: ${sajuResult.mbti_estimate}]\n` : ''}${sajuResult?.hook_text ?? ''}`.trim()
+        : `${sajuResult?.mbti_estimate ? `[원국 기질 근접 추정: ${sajuResult.mbti_estimate}]\n` : ''}${sajuResult?.hook_text ?? ''}`.trim()
       : isFullReadingOpen
         ? `${fortuneResult?.hook_text ?? ''}\n\n${fullReadingText}`.trim()
         : (fortuneResult?.hook_text ?? '');
@@ -1555,7 +1555,7 @@ export default function App() {
                     <article className="rounded-2xl gold-border bg-night-900/70 backdrop-blur-sm p-4 sm:p-5 space-y-4">
                       <div>
                         <h3 className="text-xs font-serif font-bold text-gold-300 mb-1">
-                          내면 갈등과 기질·카드 충돌
+                          현재 상황과 기질·카드 충돌
                         </h3>
                         <p className="text-xs sm:text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
                           {fortuneResult.full_reading.inner_conflict}
@@ -1564,7 +1564,7 @@ export default function App() {
 
                       <div>
                         <h3 className="text-xs font-serif font-bold text-gold-300 mb-1">
-                          상황 흐름과 현실적 경고
+                          앞으로의 전개와 현실 경고
                         </h3>
                         <p className="text-xs sm:text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
                           {fortuneResult.full_reading.flow_and_warning}
@@ -1573,7 +1573,7 @@ export default function App() {
 
                       <div>
                         <h3 className="text-xs font-serif font-bold text-gold-300 mb-1">
-                          지금 당장 취할 현실적 대처
+                          현실적 대응 (짧은 위로 포함)
                         </h3>
                         <p className="text-xs sm:text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
                           {fortuneResult.full_reading.action_advice}
@@ -1583,7 +1583,7 @@ export default function App() {
                       {fortuneResult.full_reading.today_fortune_fact && (
                         <div className="pt-3 border-t border-gold-500/25">
                           <h3 className="text-xs font-serif font-bold text-gold-400 mb-1">
-                            타로 핵심 결론
+                            질문에 대한 핵심풀이
                           </h3>
                           <p className="text-xs sm:text-sm text-gold-100/95 leading-[1.7] font-serif whitespace-pre-wrap">
                             {fortuneResult.full_reading.today_fortune_fact}
@@ -1632,7 +1632,7 @@ export default function App() {
             </section>
           )}
 
-          {/* 사주풀이 결과 화면 (독립 2버튼: 최상단 MBTI -> 사주 본원 핵심 -> 상세풀이 광고 게이트) */}
+          {/* 사주풀이 결과 화면 (독립 2버튼: 원국 기질 근접 추정 -> 사주 본원 핵심 -> 상세풀이 광고 게이트) */}
           {stage === 'saju-result' && sajuResult && (
             <section className="mt-4 animate-fade-in-up space-y-3.5">
               <div className="text-center mb-2">
@@ -1648,7 +1648,7 @@ export default function App() {
               <article className="rounded-2xl gold-border bg-night-900/90 backdrop-blur-sm p-4">
                 <div className="flex items-center justify-between gap-2 mb-1.5">
                   <span className="text-[11px] font-serif text-gold-400">
-                    사주 기질 기반 추정 MBTI
+                    원국 기질 근접 추정 · I/E 체감 상이 가능
                   </span>
                   <span className="px-2.5 py-0.5 rounded-full text-xs font-serif font-bold bg-gold-500/20 border border-gold-400/60 text-gold-200 tracking-wider">
                     {sajuResult.mbti_estimate || '분석 대기'}
@@ -1656,7 +1656,7 @@ export default function App() {
                 </div>
                 <p className="text-xs sm:text-sm text-gold-100/95 font-serif leading-relaxed">
                   {sajuResult.mbti_rationale ||
-                    '생년월일시 원국 기질을 바탕으로 추정된 성향입니다.'}
+                    '생년월일시 기질 기준 참고 추정치이며, 실제 대인 성향(I/E)은 체감과 다를 수 있습니다.'}
                 </p>
               </article>
 
@@ -1693,7 +1693,7 @@ export default function App() {
                   <article className="rounded-2xl gold-border bg-night-900/70 backdrop-blur-sm p-4 sm:p-5 space-y-4">
                     <div>
                       <h3 className="text-xs font-serif font-bold text-gold-300 mb-1">
-                        타고난 사주 기질과 원국 구조
+                        현재 명식·상황 진단
                       </h3>
                       <p className="text-xs sm:text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
                         {sajuResult.full_reading.inner_conflict}
@@ -1702,7 +1702,7 @@ export default function App() {
 
                     <div>
                       <h3 className="text-xs font-serif font-bold text-gold-300 mb-1">
-                        인생 대운·세운 흐름과 주의점
+                        앞으로의 흐름과 분기점
                       </h3>
                       <p className="text-xs sm:text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
                         {sajuResult.full_reading.flow_and_warning}
@@ -1711,7 +1711,7 @@ export default function App() {
 
                     <div>
                       <h3 className="text-xs font-serif font-bold text-gold-300 mb-1">
-                        기질을 살리는 현실적 대처
+                        현실적 대응 (짧은 위로 포함)
                       </h3>
                       <p className="text-xs sm:text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
                         {sajuResult.full_reading.action_advice}
