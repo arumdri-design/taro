@@ -21,10 +21,62 @@ const MBTI_VALUES = [
   'ISTP', 'ISFP', 'ESTP', 'ESFP',
 ] as const;
 
-const FORTUNE_JSON_SCHEMA = {
+const TAROT_JSON_SCHEMA = {
   type: 'json_schema',
   json_schema: {
-    name: 'fortune_reading_response',
+    name: 'tarot_reading_response',
+    strict: true,
+    schema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        hook_text: {
+          type: 'string',
+          description:
+            '사주 기질과 뽑힌 3장의 타로 카드가 부딪히는 결정적 지점을 찌르며, 상세 풀이가 궁금해져 반드시 열어보게 만드는 2~3문장의 심리적 후킹 통찰',
+        },
+        full_reading: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            inner_conflict: {
+              type: 'string',
+              description:
+                '사주 기질과 첫 번째·두 번째·세 번째 카드가 질문의 현재 상황과 내면 갈등을 어떻게 드러내는지 4~6문장으로 직관적이고 상세하게 서술',
+            },
+            flow_and_warning: {
+              type: 'string',
+              description:
+                '카드가 가리키는 앞으로의 상황 흐름과 방치 시 현실에서 벌어질 리스크·경고를 4~6문장으로 상세하게 서술',
+            },
+            action_advice: {
+              type: 'string',
+              description:
+                '뽑힌 카드의 방향성과 기질에 맞춰 지금 당장 취할 구체적 판단 기준과 행동 순서를 4~6문장으로 서술',
+            },
+            today_fortune_fact: {
+              type: 'string',
+              description:
+                '사용자가 입력한 질문에 대한 타로 핵심 결론을 3~4문장으로 명확하게 서술',
+            },
+          },
+          required: [
+            'inner_conflict',
+            'flow_and_warning',
+            'action_advice',
+            'today_fortune_fact',
+          ],
+        },
+      },
+      required: ['hook_text', 'full_reading'],
+    },
+  },
+} as const;
+
+const SAJU_JSON_SCHEMA = {
+  type: 'json_schema',
+  json_schema: {
+    name: 'saju_reading_response',
     strict: true,
     schema: {
       type: 'object',
@@ -51,22 +103,22 @@ const FORTUNE_JSON_SCHEMA = {
             inner_conflict: {
               type: 'string',
               description:
-                '타로에서는 사주 기질과 카드 충돌, 사주에서는 인생 전반의 타고난 기질·성향·MBTI가 맞물리는 구조를 4~6문장으로 상세히 서술',
+                '인생 전반의 타고난 사주 기질·성향·추정 MBTI가 맞물리는 구조를 4~6문장으로 상세히 서술',
             },
             flow_and_warning: {
               type: 'string',
               description:
-                '앞으로의 흐름과 전환점, 방치 시 현실에서 벌어질 리스크를 4~6문장으로 상세히 서술',
+                '인생 전반의 대운·세운 흐름과 전환점, 방치 시 현실에서 벌어질 리스크를 4~6문장으로 상세히 서술',
             },
             action_advice: {
               type: 'string',
               description:
-                '기질과 성향을 살려 지금 당장 취할 구체적 판단 기준과 행동 순서를 4~6문장으로 서술',
+                '타고난 기질을 살려 지금 당장 취할 구체적 판단 기준과 행동 순서를 4~6문장으로 서술',
             },
             today_fortune_fact: {
               type: 'string',
               description:
-                '사용자가 입력한 질문에 대한 핵심 사주·오늘의 운세 판단을 3~4문장으로 명확하게 서술',
+                '사주 원국과 질문의 맥락을 바탕으로 질문에 대해 핵심적이고 정확하게 내리는 답변(결론, 성사 조건, 걸림돌)을 3~4문장으로 단정하게 서술',
             },
           },
           required: [
@@ -113,6 +165,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       nameEn: 'LUNA',
       personality: '냉철한 통찰과 날카로운 직관을 가진 상담가',
     };
+
+    const isSajuOnly = type === 'saju';
 
     const cards = Array.isArray(payload?.cards) ? payload.cards : [];
     const cardDescriptions = cards
@@ -168,19 +222,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           ? payload.question.trim()
           : '지금 내 상황에서 겉으로 드러나지 않은 진짜 흐름과 선택';
 
-    const isSajuOnly = type === 'saju';
-
     const sharedBanRule = `
 [절대 금지 조항]
 - "~할 수 있습니다", "~해보세요", "노력하세요", "긍정적으로 생각하세요", "소통이 중요합니다", "응원합니다", "잘 될 거예요" 같은 추상적·교과서적 조언이나 기계적 위로 화법을 절대 쓰지 마세요.
 - 모호한 양비론이나 뻔한 덕담을 배제하고, 현실적이고 핵심적인 사실 위주로 단정·선명하게 말하세요.
 - 단, 상황에 맞는 짤막한 립서비스는 1문장 이내로만 가볍게 포함하세요.
-`.trim();
-
-    const hookPsychologyRule = `
-[핵심 통찰(hook_text) 및 MBTI 매핑 규칙]
-1. 사주 데이터(생년월일·성별·태어난 시)에서 읽히는 성향과 행동 패턴을 바탕으로 가장 가까운 MBTI(mbti_estimate)를 1개 고르고, 이유(mbti_rationale)를 1~2문장으로 제시하세요. (단정적 확정 대신 '사주 기질 기준 추정' 맥락 유지)
-2. hook_text는 "내 속마음과 반복되는 실수를 정확히 짚었다"는 쪽집게 감각을 주되, 결정적 변수와 해법의 디테일은 상세 풀이에서 확인하고 싶게 만드는 2~3문장으로 작성하세요.
 `.trim();
 
     const tarotSystemPrompt = `
@@ -189,12 +235,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
 ${sharedBanRule}
 
-${hookPsychologyRule}
-
-[직관적이고 깊이 있는 사주·타로 해석 원칙]
-1. 어려운 한자어나 뜬구름 잡는 비유 대신 직관적인 일상 언어로 작성하세요.
-2. 사주 기질과 3장 카드의 인과관계를 구체적으로 연결해 inner_conflict, flow_and_warning, action_advice를 각각 4~6문장으로 풀어내세요.
-3. today_fortune_fact에는 입력된 질문에 대한 핵심 판단을 3~4문장으로 작성하세요.
+[사주 기반 타로 해석 원칙]
+1. 내담자의 사주 정보(생년월일·성별·태어난 시)에서 읽히는 타고난 기질을 해석의 토대로 삼고, 뽑힌 3장의 타로 카드가 그 기질과 어떻게 맞물려 충돌·증폭을 일으키는지 직관적으로 풀어내세요.
+2. 단, 사주풀이 화면 전용 MBTI 배지나 인생 전반 대운 표는 출력하지 말고, 질문과 3장 카드 중심의 타로 해석 결로만 구성하세요.
+3. hook_text는 사주 기질과 카드가 부딪히는 결정적 지점을 짚어 상세 풀이를 열어보게 만드는 2~3문장으로 작성하세요.
+4. inner_conflict, flow_and_warning, action_advice는 각각 4~6문장, today_fortune_fact는 3~4문장으로 작성하세요.
 `.trim();
 
     const sajuSystemPrompt = `
@@ -203,26 +248,28 @@ ${hookPsychologyRule}
 
 ${sharedBanRule}
 
-${hookPsychologyRule}
+[핵심 통찰(hook_text) 및 MBTI 매핑 규칙]
+1. 사주 데이터(생년월일·성별·태어난 시)에서 읽히는 성향과 행동 패턴을 바탕으로 가장 가까운 MBTI(mbti_estimate)를 1개 고르고, 이유(mbti_rationale)를 1~2문장으로 제시하세요. (단정적 확정 대신 '사주 기질 기준 추정' 맥락 유지)
+2. hook_text는 "내 속마음과 반복되는 실수를 정확히 짚었다"는 쪽집게 감각을 주되, 결정적 변수와 해법의 디테일은 상세 풀이에서 확인하고 싶게 만드는 2~3문장으로 작성하세요.
 
-[인생 전반 사주풀이 + 오늘의 운세 원칙]
+[인생 전반 사주풀이 + 질문에 대한 핵심풀이 원칙]
 1. inner_conflict: 타고난 사주 기질과 추정 MBTI가 맞물려 만드는 성격적 강점·맹점·반복 패턴을 인생 전반 관점으로 4~6문장 작성하세요.
 2. flow_and_warning: 인생 전반의 대운·세운 흐름, 전환점, 방치할 때 생기는 현실 리스크를 4~6문장 작성하세요.
 3. action_advice: 기질을 살려 손실을 막고 성과를 내는 현실적 행동 기준을 4~6문장 작성하세요.
-4. today_fortune_fact: 질문에 직결되는 오늘의 운세 핵심 결론을 3~4문장으로 작성하세요.
+4. today_fortune_fact(화면 표기: 질문에 대한 핵심풀이): 입력된 질문에 대해 사주 원국 기준으로 가장 핵심적이고 정확한 답변을 3~4문장으로 단정하세요. 막연한 "오늘의 운세" 덕담 대신 결론·조건·주의점을 바로 짚으세요.
 `.trim();
 
     const userPrompt = isSajuOnly
       ? `
-[풀이 유형]: 사주 기반 MBTI + 인생 전반 사주풀이 + 질문 중심 오늘의 운세
+[풀이 유형]: 사주 기반 MBTI + 인생 전반 사주풀이 + 질문에 대한 핵심풀이
 [사주 정보]: ${sajuText}
 [질문]: "${question}"
 
 JSON 스키마의 모든 필드를 빠짐없이 채워 작성하세요.
 `.trim()
       : `
-[풀이 유형]: 사주 기반 타로 점괘
-[사주 정보]: ${sajuText}
+[풀이 유형]: 사주 기반 3장 타로 점괘 (독립 타로 결과)
+[사주 정보 - 해석의 토대]: ${sajuText}
 [질문자 질문]: "${question}"
 [뽑힌 타로 카드]:
 ${cardDescriptions || '선택된 카드 없음'}
@@ -242,7 +289,7 @@ JSON 스키마의 모든 필드를 빠짐없이 채워 작성하세요.
           { role: 'system', content: isSajuOnly ? sajuSystemPrompt : tarotSystemPrompt },
           { role: 'user', content: userPrompt },
         ],
-        response_format: FORTUNE_JSON_SCHEMA,
+        response_format: isSajuOnly ? SAJU_JSON_SCHEMA : TAROT_JSON_SCHEMA,
         temperature: 0.78,
       }),
     });
