@@ -73,6 +73,20 @@ function sanitizePastYearLead(text: unknown, currentYear: number): string {
     .trim();
 }
 
+function stripExactDates(text: unknown): string {
+  if (typeof text !== 'string') return '';
+  return text
+    .replace(
+      /(?:오늘\s*기준(?:으로)?\s*)?\d{4}년\s*\d{1,2}월\s*\d{1,2}일(?:\s*\([월화수목금토일]\))?/g,
+      '현재 시점'
+    )
+    .replace(/\b\d{1,2}월\s*\d{1,2}일(?:\s*\([월화수목금토일]\))?/g, '해당 시기')
+    .replace(/\b\d{4}년\s*\d{1,2}월/g, '해당 시기')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 const TAROT_JSON_SCHEMA = {
   type: 'json_schema',
   json_schema: {
@@ -141,17 +155,17 @@ const SAJU_JSON_SCHEMA = {
             career_and_business: {
               type: 'string',
               description:
-                '전체적인 직업운(사업운): 현재 자리와 앞으로의 흐름을 주축으로 적고, 끝에 짧은 대응책 1문장을 붙인 3~4문장',
+                '전체적인 직업운(사업운): 현재 상태와 앞으로의 대략적 기간 흐름을 주축으로 적고, 끝에 짧은 대응책 1문장을 붙인 3~4문장. 정확한 연·월·일 금지',
             },
             wealth_fortune: {
               type: 'string',
               description:
-                '재물운: 현재 자금 흐름과 앞으로의 축적·누수 변수를 주축으로 적고, 끝에 짧은 대응책 1문장을 붙인 3~4문장',
+                '재물운: 현재 자금 흐름과 앞으로의 축적·누수 변수를 주축으로 적고, 끝에 짧은 대응책 1문장을 붙인 3~4문장. 정확한 연·월·일 금지',
             },
             love_and_marriage: {
               type: 'string',
               description:
-                '연애운(결혼운): 현재 관계 온도·거리감과 앞으로의 인연·합의 흐름을 주축으로 적고, 끝에 짧은 대응책 1문장을 붙인 3~4문장',
+                '연애운(결혼운): 현재 관계 온도·거리감과 앞으로의 인연·합의 흐름을 주축으로 적고, 끝에 짧은 대응책 1문장을 붙인 3~4문장. 정확한 연·월·일 금지',
             },
             personality_strengths: {
               type: 'string',
@@ -175,7 +189,7 @@ const SAJU_JSON_SCHEMA = {
         hook_text: {
           type: 'string',
           description:
-            '질문의 핵심 결과물(현재 판세와 앞으로의 분기점)이 궁금해지게 만드는 2~3문장. 명식 소개·인사 금지',
+            '질문의 현재 판세와 앞으로의 분기점만 짚어 상세 풀이를 열게 만드는 2~3문장. 명식 소개·인사·정확한 날짜 금지',
         },
         full_reading: {
           type: 'object',
@@ -184,12 +198,12 @@ const SAJU_JSON_SCHEMA = {
             inner_conflict: {
               type: 'string',
               description:
-                '현재 명식·상황 진단: 타고난 기질과 현재 질문 상황이 맞물려 만들어낸 지금의 실제 구조, 강점, 막히는 지점을 5~7문장으로 서술. 과거 연도 기준 회고 금지',
+                '현재 명식·상황 진단: 타고난 기질과 현재 질문 상황이 맞물려 만들어낸 지금의 실제 구조, 강점, 막히는 지점을 5~7문장으로 서술. 과거 연도·정확한 날짜 금지',
             },
             flow_and_warning: {
               type: 'string',
               description:
-                '앞으로의 흐름과 분기점: 기준일 이후 세운·대운 및 현실 조건이 앞으로 어떻게 이동할지, 어떤 신호가 오면 방향이 바뀌는지, 놓치면 생길 리스크를 5~7문장으로 서술',
+                '앞으로의 흐름과 분기점: 앞으로 몇 개월·반년·다음 해 초중반 등 대략적 기간 기준으로 흐름, 신호, 리스크를 5~7문장으로 서술. 정확한 날짜 금지',
             },
             action_advice: {
               type: 'string',
@@ -199,7 +213,7 @@ const SAJU_JSON_SCHEMA = {
             today_fortune_fact: {
               type: 'string',
               description:
-                '질문에 대한 직접적 답변(결론, 성사 조건, 걸림돌)을 3~4문장으로 단정. "OO에 대한 질문에 대한 결론은," 또는 "핵심풀이:" 같은 머리말·접두사 절대 금지',
+                '질문에 대한 근본적인 현재 상태와 앞으로의 미래 상태를 중심으로 3~4문장 서술. "OO에 대한 질문에 대한 결론은," 또는 "핵심풀이:" 같은 머리말·접두사 절대 금지',
             },
           },
           required: [
@@ -210,11 +224,7 @@ const SAJU_JSON_SCHEMA = {
           ],
         },
       },
-      required: [
-        'saju_overview',
-        'hook_text',
-        'full_reading',
-      ],
+      required: ['saju_overview', 'hook_text', 'full_reading'],
     },
   },
 } as const;
@@ -312,12 +322,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const sharedBanRule = `
 [공통 작성 원칙]
-- 기준 시점은 반드시 ${todayKst}이다. 현재 이후의 흐름·분기점·판정이 핵심이므로 ${currentYear}년 이전 과거 연도(예: ${currentYear - 2}년, ${currentYear - 1}년)를 꺼내거나 기준점으로 삼지 마라.
-- 세운·전개·대응을 말할 때는 반드시 ${currentYear}년 12월 말~${nextYear}년 이후 시점 기준으로 서술하라.
-- 질문자가 가장 알고 싶은 건 '지금 상황이 어떤지'와 '앞으로 어떻게 흘러가는지'다. 해결책은 그 뒤에 짧고 구체적으로 붙인다.
+- 내부 기준 시점은 ${todayKst}이다. 과거 연도(${currentYear - 2}년, ${currentYear - 1}년 등) 회고는 금지한다.
 - "~할 수 있습니다", "노력하세요", "긍정적으로 생각하세요", "소통이 중요합니다", "응원합니다" 같은 빈말·교과서 조언은 금지한다.
 - 대처 방안(action_advice)에서는 현실적 선택·보류 조건·금지 행동을 먼저 적고, 립서비스나 위로는 전체 분량의 15~20% 이내(1문장)로만 아주 살짝 섞는다.
-- 질문에 대한 핵심풀이(today_fortune_fact)는 '오늘의 운세'처럼 쓰지 말고 질문에 대한 직접적 판정·조건·변수만 적는다. "OO에 대한 질문에 대한 결론은," 또는 "핵심풀이:" 같은 접두사·머리말은 절대 붙이지 않는다.
+- 질문에 대한 핵심풀이(today_fortune_fact)에는 "OO에 대한 질문에 대한 결론은," 또는 "핵심풀이:" 같은 접두사·머리말을 절대 붙이지 않는다.
 `.trim();
 
     const tarotSystemPrompt = `
@@ -325,6 +333,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 페르소나 성향: ${reader.personality}
 
 ${sharedBanRule}
+- 세운·전개·대응을 말할 때는 반드시 ${currentYear}년 12월 말~${nextYear}년 이후 시점 기준으로 서술하라.
 
 [타로 해석 구조]
 1. hook_text: 사주 기질과 3장 카드가 부딪히는 현재 국면·숨은 변수를 짚어 상세 풀이를 열어보게 만드는 2~3문장.
@@ -340,25 +349,26 @@ ${sharedBanRule}
 
 ${sharedBanRule}
 
-[사주 해석 원칙]
+[사주 작성 원칙]
 - MBTI 추정은 하지 않는다.
-- saju_overview의 각 항목은 모두 '현재 상태와 앞으로의 흐름'이 주가 되고, 끝에 짤막한 대응책(1문장)만 붙인다:
+- 응답 본문에 정확한 오늘 날짜(연·월·일, 요일)는 절대 출력하지 마라. 꼭 필요한 시점 표현이더라도 "앞으로 2~3개월", "향후 반년 안팎", "내년 초중반" 같은 대략적 기간으로만 서술하라.
+- saju_overview의 각 항목은 현재와 앞으로의 대략적 흐름이 주가 되고, 끝에 짧은 대응책(1문장)만 붙인다:
   1) career_and_business: 전체적인 직업운(사업운)
   2) wealth_fortune: 재물운
   3) love_and_marriage: 연애운(결혼운)
   4) personality_strengths: 성격과 그로 인한 장점
   5) personality_cautions: 조심해야 할 점(짧은 대응책 포함)
-- hook_text: 명식 소개 없이 질문("${question}")의 핵심 판세와 반전 변수를 짚어 상세 풀이를 열게 만드는 2~3문장.
-- inner_conflict(현재 명식·상황): 현재 질문 맥락에서 기질이 강점으로 작동하는 지점과 막히는 지점을 5~7문장으로 구체 서술.
-- flow_and_warning(앞으로의 흐름): ${todayKst} 이후 세운·대운 및 현실 조건이 앞으로 어떻게 이동할지와 리스크를 5~7문장으로 서술.
+- hook_text: 명식 소개·인사·정확한 날짜 없이 질문("${question}")의 현재 판세와 앞으로의 분기점만 짚어 상세 풀이를 열게 만드는 2~3문장.
+- inner_conflict(현재 명식·상황): 기질과 질문 상황이 맞물려 만든 현재의 실제 구조를 5~7문장으로 서술.
+- flow_and_warning(앞으로의 흐름): 대략적 기간(몇 개월 단위 등)을 기준으로 한 전개, 분기점, 리스크를 5~7문장으로 서술.
 - action_advice(현실적 대응): 실행 순서·보류 기준·금지 행동을 먼저 적고, 립서비스 1문장만 아주 적게 가미.
-- today_fortune_fact(질문에 대한 핵심풀이): 접두사 없이 질문에 대한 직접적 답변(결론, 성사 조건, 걸림돌)을 3~4문장으로 단정.
+- today_fortune_fact(질문에 대한 핵심풀이): 질문에 대한 근본적인 현재 상태와 앞으로의 미래 상태를 중심으로 3~4문장 서술.
 `.trim();
 
     const userPrompt = isSajuOnly
       ? `
-[기준 시점]: ${todayKst} (반드시 이 시점 이후의 흐름과 ${nextYear}년 중심 전망으로 작성)
-[풀이 유형]: 사주 종합 운세(직업·사업운, 재물운, 연애·결혼운, 성격 장·단점) + 현재·미래 흐름 및 대응책 + 질문 핵심풀이
+[내부 기준 시점]: ${todayKst} (출력에 정확한 날짜 금지, 대략적 기간 사용)
+[풀이 유형]: 사주 종합 운세(직업·사업운, 재물운, 연애·결혼운, 성격 장·단점) + 현재·미래 흐름 및 대응책 + 질문 근본 풀이
 [사주 정보]: ${sajuText}
 [질문]: "${question}"
 
@@ -415,29 +425,42 @@ JSON 스키마의 모든 필드를 빠짐없이 채워 작성하세요.
     }
 
     const ov = parsed.saju_overview;
+    const cleanSajuText = (val: unknown) =>
+      stripExactDates(sanitizePastYearLead(val ?? '', currentYear));
+
     const cleanedOverview: SajuFortuneBreakdown | undefined =
       isSajuOnly && ov
         ? {
-            career_and_business: sanitizePastYearLead(ov.career_and_business ?? '', currentYear),
-            wealth_fortune: sanitizePastYearLead(ov.wealth_fortune ?? '', currentYear),
-            love_and_marriage: sanitizePastYearLead(ov.love_and_marriage ?? '', currentYear),
-            personality_strengths: sanitizePastYearLead(ov.personality_strengths ?? '', currentYear),
-            personality_cautions: sanitizePastYearLead(ov.personality_cautions ?? '', currentYear),
+            career_and_business: cleanSajuText(ov.career_and_business),
+            wealth_fortune: cleanSajuText(ov.wealth_fortune),
+            love_and_marriage: cleanSajuText(ov.love_and_marriage),
+            personality_strengths: cleanSajuText(ov.personality_strengths),
+            personality_cautions: cleanSajuText(ov.personality_cautions),
           }
         : undefined;
 
     const cleaned: FortuneApiResponse = {
       ...parsed,
       saju_overview: cleanedOverview,
-      hook_text: sanitizePastYearLead(parsed.hook_text, currentYear),
+      hook_text: isSajuOnly
+        ? cleanSajuText(parsed.hook_text)
+        : sanitizePastYearLead(parsed.hook_text, currentYear),
       full_reading: {
-        inner_conflict: sanitizePastYearLead(parsed.full_reading.inner_conflict, currentYear),
-        flow_and_warning: sanitizePastYearLead(parsed.full_reading.flow_and_warning, currentYear),
-        action_advice: sanitizePastYearLead(parsed.full_reading.action_advice, currentYear),
-        today_fortune_fact: sanitizePastYearLead(
-          sanitizeCoreAnswerText(parsed.full_reading.today_fortune_fact),
-          currentYear
-        ),
+        inner_conflict: isSajuOnly
+          ? cleanSajuText(parsed.full_reading.inner_conflict)
+          : sanitizePastYearLead(parsed.full_reading.inner_conflict, currentYear),
+        flow_and_warning: isSajuOnly
+          ? cleanSajuText(parsed.full_reading.flow_and_warning)
+          : sanitizePastYearLead(parsed.full_reading.flow_and_warning, currentYear),
+        action_advice: isSajuOnly
+          ? cleanSajuText(parsed.full_reading.action_advice)
+          : sanitizePastYearLead(parsed.full_reading.action_advice, currentYear),
+        today_fortune_fact: isSajuOnly
+          ? cleanSajuText(sanitizeCoreAnswerText(parsed.full_reading.today_fortune_fact))
+          : sanitizePastYearLead(
+              sanitizeCoreAnswerText(parsed.full_reading.today_fortune_fact),
+              currentYear
+            ),
       },
     };
 
