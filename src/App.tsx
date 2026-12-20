@@ -49,6 +49,14 @@ interface StructuredFortuneResult {
   full_reading: FortuneFullReading;
 }
 
+interface MbtiTraitGuide {
+  title: string;
+  summary: string;
+  strengths: string;
+  blindSpots: string;
+  workAndLove: string;
+}
+
 interface PersistedSessionState {
   stage: Stage;
   question: string;
@@ -80,6 +88,121 @@ const CARDS_PER_ROW = 8;
 const APK_DOWNLOAD_URL = '/downloads/fate-ai-tarot.apk';
 const PLAY_STORE_URL = 'https://play.google.com/store';
 const MBTI_REGEX = /\b(IN|EN|IS|ES)(TJ|TP|FJ|FP)\b/i;
+
+const MBTI_TRAIT_GUIDE: Record<string, MbtiTraitGuide> = {
+  INTJ: {
+    title: '전략적 설계자',
+    summary: '목표와 구조를 먼저 그린 뒤 움직이는 독립형 성향입니다.',
+    strengths: '복잡한 문제의 병목을 빠르게 찾아내고 장기 계획을 끝까지 밀어붙입니다.',
+    blindSpots: '기준이 높아 주변의 즉흥성이나 감정적 우회로를 답답하게 느낄 수 있습니다.',
+    workAndLove: '일에서는 설계·기획에 강하고, 관계에서는 말보다 행동과 일관성으로 마음을 증명합니다.',
+  },
+  INTP: {
+    title: '원리 탐구자',
+    summary: '당연해 보이는 규칙을 해부하며 논리적 해답을 찾는 분석형 성향입니다.',
+    strengths: '틀에 박히지 않은 아이디어를 내고 개념 간 연결을 깊게 파고듭니다.',
+    blindSpots: '머리속 검증이 길어져 실행 타이밍을 놓치거나 일상 루틴이 흐트러지기 쉽습니다.',
+    workAndLove: '지적 대화가 통하는 상대에게 끌리며, 간섭보다 각자의 영역을 존중할 때 안정됩니다.',
+  },
+  ENTJ: {
+    title: '판단 주도형',
+    summary: '판세를 읽고 자원을 재배치해 결과를 만들어내는 추진형 성향입니다.',
+    strengths: '결정이 빠르고 책임 회피가 적으며 판을 키우는 힘이 큽니다.',
+    blindSpots: '속도를 중시하다 보니 과정의 피로도나 타인의 미세한 감정을 놓칠 수 있습니다.',
+    workAndLove: '리더·총괄 역할에서 빛나고, 관계에서도 방향성과 신뢰가 분명할 때 깊어집니다.',
+  },
+  ENTP: {
+    title: '가능성 개척자',
+    summary: '새 판과 대안을 실험하며 정체된 흐름을 흔드는 기민한 성향입니다.',
+    strengths: '상황 전환이 빠르고 설득·협상·아이디어 확장에 능합니다.',
+    blindSpots: '초반 착수 에너지에 비해 마무리·유지 단계에서 흥미가 식을 수 있습니다.',
+    workAndLove: '변화가 있는 환경에서 살아나며, 지루함 없이 티키타카가 맞는 관계를 선호합니다.',
+  },
+  INFJ: {
+    title: '통찰적 조율자',
+    summary: '사람과 상황의 이면을 조용히 읽어내며 의미 있는 방향을 택하는 성향입니다.',
+    strengths: '공감력과 직관이 함께 작동해 핵심을 짚는 한마디와 깊은 헌신을 보여줍니다.',
+    blindSpots: '혼자 감당하려다 한계에 도달한 뒤에야 거리를 두는 패턴이 나타날 수 있습니다.',
+    workAndLove: '가치가 맞는 일에 몰입하며, 표면적인 친목보다 진정성 있는 1:1 유대를 중시합니다.',
+  },
+  INFP: {
+    title: '가치 중심 탐구자',
+    summary: '내면의 진정성과 결이 맞는지 여부가 행동의 기준이 되는 성향입니다.',
+    strengths: '섬세한 표현력과 독자적인 시선으로 사람들에게 울림을 줍니다.',
+    blindSpots: '현실적 마찰이나 타인의 냉소 앞에서 스스로를 과도하게 위축시킬 수 있습니다.',
+    workAndLove: '창작·상담·자율성이 큰 일에 맞고, 마음을 터놓을 수 있는 안전감이 핵심입니다.',
+  },
+  ENFJ: {
+    title: '방향 제시형',
+    summary: '사람들의 잠재력과 분위기 흐름을 묶어 공동의 목표로 이끄는 성향입니다.',
+    strengths: '관계 조율과 동기 부여가 뛰어나며 주변의 변화를 빠르게 감지합니다.',
+    blindSpots: '남의 기대를 맞추느라 정작 자신의 피로와 손익을 뒤로 미룰 수 있습니다.',
+    workAndLove: '사람을 키우고 연결하는 자리에서 강하며, 상호 존중과 피드백이 있을 때 만족합니다.',
+  },
+  ENFP: {
+    title: '공감 확장가',
+    summary: '새로운 사람·경험·가능성에서 에너지를 얻고 활기를 만드는 성향입니다.',
+    strengths: '초기 관계 형성과 분위기 반전, 다양한 관점 수용에 탁월합니다.',
+    blindSpots: '선택지가 많아지면 우선순위가 흔들리고 감정 기복이 표정에 드러나기 쉽습니다.',
+    workAndLove: '자유도가 높은 협업에 어울리며, 따뜻함과 새로움이 함께 있는 관계를 원합니다.',
+  },
+  ISTJ: {
+    title: '원칙 실행자',
+    summary: '검증된 절차와 사실 기반으로 흔들림 없이 맡은 바를 완수하는 성향입니다.',
+    strengths: '정확성·신뢰도·실무 완결성이 높고 위기 시에도 기준을 잃지 않습니다.',
+    blindSpots: '예측 불가한 변수나 즉흥적 제안에 방어적으로 반응할 수 있습니다.',
+    workAndLove: '운영·관리·재무·품질 영역에서 강하며, 약속 이행이 곧 애정의 척도가 됩니다.',
+  },
+  ISFJ: {
+    title: '세심한 수호자',
+    summary: '일상의 디테일과 주변 사람의 컨디션을 놓치지 않고 지키는 성향입니다.',
+    strengths: '성실함·관찰력·실질적 배려가 몸에 배어 있어 조직과 가정의 버팀목이 됩니다.',
+    blindSpots: '거절을 미루다 누적된 불만이 한꺼번에 터질 위험이 있습니다.',
+    workAndLove: '꾸준함이 필요한 역할에 강하며, 작은 고마움을 기억해 주는 사람과 오래 갑니다.',
+  },
+  ESTJ: {
+    title: '현실 운영자',
+    summary: '역할·규칙·일정을 명확히 세워 성과를 끌어내는 실행 중심 성향입니다.',
+    strengths: '현실 감각과 조직화 능력이 뛰어나고 모호한 상태를 빠르게 정리합니다.',
+    blindSpots: '자기 방식이 정답이라는 확신이 강해지면 반론을 경청하기 어려울 수 있습니다.',
+    workAndLove: '현장 지휘·사업 운영에 강하며, 책임감과 현실적 안정감을 함께 추구합니다.',
+  },
+  ESFJ: {
+    title: '관계 조율가',
+    summary: '사람 간의 온도와 현실적 필요를 동시에 챙기며 조화를 만드는 성향입니다.',
+    strengths: '소통 감각과 실무 협조 능력이 좋아 모임이나 팀의 중심을 잡습니다.',
+    blindSpots: '갈등이나 소외를 피하려다 본인의 경계를 흐릴 수 있습니다.',
+    workAndLove: '대면·서비스·커뮤니티 역할에 맞고, 표현과 챙김이 오가는 관계에서 안정됩니다.',
+  },
+  ISTP: {
+    title: '실용적 해결사',
+    summary: '말을 아끼되 당장 작동하는 방법을 찾아내는 현장형 성향입니다.',
+    strengths: '침착함과 문제 해결력이 뛰어나고 불필요한 감정 소모에 휘둘리지 않습니다.',
+    blindSpots: '관심이 떨어진 일에는 무심해지고 속마음을 설명하는 데 인색할 수 있습니다.',
+    workAndLove: '기술·독립 작업에 강하며, 간섭 없이 신뢰를 주는 담백한 관계를 좋아합니다.',
+  },
+  ISFP: {
+    title: '감각적 균형가',
+    summary: '지금 이 순간의 감각·미감·편안함을 중시하는 유연한 성향입니다.',
+    strengths: '강요하지 않는 따뜻함과 현실적 감각으로 주변을 편안하게 만듭니다.',
+    blindSpots: '장기 계획이나 충돌 상황을 회피하다 결정이 늦어질 수 있습니다.',
+    workAndLove: '디자인·수공예·자율적 업무에 어울리며, 억압 없는 자연스러운 교감을 원합니다.',
+  },
+  ESTP: {
+    title: '현장 돌파형',
+    summary: '상황이 벌어졌을 때 망설임보다 몸과 감각으로 돌파하는 행동파 성향입니다.',
+    strengths: '임기응변·협상력·위기 대처 속도가 빠르고 현실 기회를 잘 포착합니다.',
+    blindSpots: '단기 자극에 끌려 리스크 검토나 사후 정리를 건너뛸 수 있습니다.',
+    workAndLove: '영업·현장·실전 프로젝트에 강하며, 함께 움직이고 웃을 수 있는 관계를 선호합니다.',
+  },
+  ESFP: {
+    title: '활기 전달자',
+    summary: '현재의 즐거움과 사람들과의 생동감을 끌어올리는 표현형 성향입니다.',
+    strengths: '친화력·순발력·현실 적응력이 뛰어나고 무거운 공기를 가볍게 바꿉니다.',
+    blindSpots: '당장 보기 싫은 숫자나 장기 계획을 뒤로 미루는 경향이 있습니다.',
+    workAndLove: '사람을 마주하는 일에 강하며, 솔직한 애정 표현과 함께하는 경험이 중요합니다.',
+  },
+};
 
 function getCurrentKoreaYear(): number {
   if (typeof Intl === 'undefined') return 2026;
@@ -438,6 +561,9 @@ export default function App() {
     [sajuCalendar, sajuYear, sajuMonth, sajuDay, sajuHour]
   );
 
+  const activeMbtiCode = normalizeMbtiCode(sajuResult?.mbti_estimate);
+  const activeMbtiGuide = activeMbtiCode ? MBTI_TRAIT_GUIDE[activeMbtiCode] : undefined;
+
   useEffect(() => {
     document.title = APP_TITLE;
   }, []);
@@ -619,10 +745,14 @@ export default function App() {
       sanitizeCoreAnswerText(sajuResult.full_reading.today_fortune_fact),
       currentYear
     );
+    const mbtiSection = activeMbtiCode
+      ? activeMbtiGuide
+        ? `[성향 유형: ${activeMbtiCode} · ${activeMbtiGuide.title}]\n핵심 결: ${activeMbtiGuide.summary}\n강점: ${activeMbtiGuide.strengths}\n주의할 점: ${activeMbtiGuide.blindSpots}\n일·관계 패턴: ${activeMbtiGuide.workAndLove}`
+        : `[성향 유형: ${activeMbtiCode}]`
+      : '';
+
     return [
-      sajuResult.mbti_estimate
-        ? `[원국 기질 근접 추정: ${sajuResult.mbti_estimate}]${sajuResult.mbti_rationale ? `\n추정 근거: ${sanitizePastYearLead(sajuResult.mbti_rationale, currentYear)}` : ''}${sajuResult.mbti_twist ? `\n반전 포인트: ${sanitizePastYearLead(sajuResult.mbti_twist, currentYear)}` : ''}`
-        : '',
+      mbtiSection,
       sajuResult.hook_text
         ? `[사주 본원 핵심]\n${sanitizePastYearLead(sajuResult.hook_text, currentYear)}`
         : '',
@@ -633,7 +763,7 @@ export default function App() {
     ]
       .filter(Boolean)
       .join('\n\n');
-  }, [sajuResult, currentYear]);
+  }, [sajuResult, activeMbtiCode, activeMbtiGuide, currentYear]);
 
   const goHome = useCallback(() => {
     detailAd.cancelAd();
@@ -923,15 +1053,13 @@ export default function App() {
       ? isSajuFullReadingOpen
         ? sajuFullReadingText
         : [
-            sajuResult?.mbti_estimate
-              ? `[원국 기질 근접 추정: ${sajuResult.mbti_estimate}]`
+            activeMbtiCode
+              ? `[성향 유형: ${activeMbtiCode}${activeMbtiGuide ? ` · ${activeMbtiGuide.title}` : ''}]`
               : '',
-            sajuResult?.mbti_rationale
-              ? `추정 근거: ${sanitizePastYearLead(sajuResult.mbti_rationale, currentYear)}`
-              : '',
-            sajuResult?.mbti_twist
-              ? `반전 포인트: ${sanitizePastYearLead(sajuResult.mbti_twist, currentYear)}`
-              : '',
+            activeMbtiGuide ? `핵심 결: ${activeMbtiGuide.summary}` : '',
+            activeMbtiGuide ? `강점: ${activeMbtiGuide.strengths}` : '',
+            activeMbtiGuide ? `주의할 점: ${activeMbtiGuide.blindSpots}` : '',
+            activeMbtiGuide ? `일·관계 패턴: ${activeMbtiGuide.workAndLove}` : '',
             sajuResult?.hook_text
               ? sanitizePastYearLead(sajuResult.hook_text, currentYear)
               : '',
@@ -1805,35 +1933,66 @@ export default function App() {
 
               <article className="rounded-2xl gold-border bg-night-900/90 backdrop-blur-sm p-4 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-serif text-gold-400">
-                    사주 원국 고정 성향 · I/E 체감 상이 가능
-                  </span>
+                  <div>
+                    <span className="text-[11px] font-serif text-gold-400 block">
+                      나의 성향 유형
+                    </span>
+                    {activeMbtiGuide && (
+                      <span className="text-xs font-serif font-bold text-gold-100">
+                        {activeMbtiGuide.title}
+                      </span>
+                    )}
+                  </div>
                   <span className="px-2.5 py-0.5 rounded-full text-xs font-serif font-bold bg-gold-500/20 border border-gold-400/60 text-gold-200 tracking-wider">
-                    {sajuResult.mbti_estimate || '분석 대기'}
+                    {activeMbtiCode || '분석 대기'}
                   </span>
                 </div>
 
-                <div className="rounded-xl bg-night-950/60 border border-gold-500/20 p-3">
-                  <p className="text-[10.5px] font-serif font-bold text-gold-300 mb-1">
-                    추정 근거
-                  </p>
-                  <p className="text-xs sm:text-sm text-gold-100/95 font-serif leading-relaxed">
-                    {sajuResult.mbti_rationale
-                      ? sanitizePastYearLead(sajuResult.mbti_rationale, currentYear)
-                      : '생년월일시 기질과 사고·판단 결을 기준으로 잡은 근접 추정치입니다.'}
-                  </p>
-                </div>
+                {activeMbtiGuide ? (
+                  <div className="space-y-2">
+                    <div className="rounded-xl bg-night-950/60 border border-gold-500/20 p-3">
+                      <p className="text-[10.5px] font-serif font-bold text-gold-300 mb-1">
+                        한눈에 보는 성향
+                      </p>
+                      <p className="text-xs sm:text-sm text-gold-100/95 font-serif leading-relaxed">
+                        {activeMbtiGuide.summary}
+                      </p>
+                    </div>
 
-                <div className="rounded-xl bg-mystic-500/10 border border-gold-400/30 p-3">
-                  <p className="text-[10.5px] font-serif font-bold text-gold-200 mb-1">
-                    반전 포인트
-                  </p>
-                  <p className="text-xs sm:text-sm text-mystic-200 font-serif leading-relaxed">
-                    {sajuResult.mbti_twist
-                      ? sanitizePastYearLead(sajuResult.mbti_twist, currentYear)
-                      : '원국 흐름과 실제 대인 에너지(I/E)는 다를 수 있으며, 압박 구간에서만 계획형(J) 모드가 강하게 작동할 수 있습니다.'}
-                  </p>
-                </div>
+                    <div className="rounded-xl bg-night-950/60 border border-gold-500/20 p-3">
+                      <p className="text-[10.5px] font-serif font-bold text-gold-300 mb-1">
+                        강점과 무기
+                      </p>
+                      <p className="text-xs sm:text-sm text-gold-100/95 font-serif leading-relaxed">
+                        {activeMbtiGuide.strengths}
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl bg-mystic-500/10 border border-gold-400/30 p-3">
+                      <p className="text-[10.5px] font-serif font-bold text-gold-200 mb-1">
+                        주의할 맹점
+                      </p>
+                      <p className="text-xs sm:text-sm text-mystic-200 font-serif leading-relaxed">
+                        {activeMbtiGuide.blindSpots}
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl bg-night-950/60 border border-gold-500/20 p-3">
+                      <p className="text-[10.5px] font-serif font-bold text-gold-300 mb-1">
+                        일과 관계에서의 실제 패턴
+                      </p>
+                      <p className="text-xs sm:text-sm text-gold-100/95 font-serif leading-relaxed">
+                        {activeMbtiGuide.workAndLove}
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-xl bg-night-950/60 border border-gold-500/20 p-3">
+                    <p className="text-xs sm:text-sm text-gold-100/95 font-serif leading-relaxed">
+                      사고·판단·대인 에너지의 균형을 기준으로 파악된 성향 유형입니다.
+                    </p>
+                  </div>
+                )}
               </article>
 
               {sajuResult.hook_text && (
