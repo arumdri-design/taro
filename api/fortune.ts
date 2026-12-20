@@ -11,6 +11,7 @@ export interface FortuneApiResponse {
   hook_text: string;
   mbti_estimate?: string;
   mbti_rationale?: string;
+  mbti_twist?: string;
   full_reading: FortuneFullReading;
 }
 
@@ -85,12 +86,17 @@ const SAJU_JSON_SCHEMA = {
         mbti_estimate: {
           type: 'string',
           enum: [...MBTI_VALUES],
-          description: '사주 원국 기질 기준 근접 추정 MBTI 1개(실제 체감 I/E와 다를 수 있음을 전제)',
+          description: '사주 원국 기질 기준 근접 추정 MBTI 1개',
         },
         mbti_rationale: {
           type: 'string',
           description:
-            '추정 근거를 2문장 이내로 설명. 대인 에너지(I/E)를 단정하지 말고, 원국 기질이 왜 그렇게 보이면서도 실제 대인 체감은 다를 수 있는지 명시',
+            '추정 근거(1~2문장): 사주 원국의 사고·판단·행동 결이 왜 해당 유형에 가깝게 읽히는지 구체적으로 설명',
+        },
+        mbti_twist: {
+          type: 'string',
+          description:
+            '반전 포인트(1~2문장): 원국 흐름과 달리 실제 대인 에너지(I/E)는 다를 수 있거나, 압박 구간에서만 계획형(J) 모드가 켜지는 등 체감과 어긋날 수 있는 지점을 짚음',
         },
         hook_text: {
           type: 'string',
@@ -119,7 +125,7 @@ const SAJU_JSON_SCHEMA = {
             today_fortune_fact: {
               type: 'string',
               description:
-                '질문에 대한 핵심풀이: "오늘의 운세" 표현·기분 풀이 금지. 질문에 대한 직접적 답변(결론, 성사 조건, 발목을 잡는 핵심 변수)을 3~4문장으로 단정',
+                '질문에 대한 핵심풀이: "오늘의 운세" 표현·기분 풀이 금지. 질문에 대한 직접적 답변(결론, 성사 조건, 걸림돌)을 3~4문장으로 단정',
             },
           },
           required: [
@@ -130,7 +136,13 @@ const SAJU_JSON_SCHEMA = {
           ],
         },
       },
-      required: ['mbti_estimate', 'mbti_rationale', 'hook_text', 'full_reading'],
+      required: [
+        'mbti_estimate',
+        'mbti_rationale',
+        'mbti_twist',
+        'hook_text',
+        'full_reading',
+      ],
     },
   },
 } as const;
@@ -252,17 +264,19 @@ ${sharedBanRule}
 ${sharedBanRule}
 
 [사주 해석 및 MBTI 추정 원칙]
-1. MBTI는 생년월일시 원국 기질 기준 '근접 추정치'일 뿐이며, 실제 대인 에너지(I/E) 체감과 다를 수 있다. mbti_rationale에는 이 차이를 인정하면서 왜 그 성향으로 읽혔는지 2문장 이내로 설명한다.
-2. hook_text: 명식 소개 없이 질문("${question}")의 핵심 판세와 반전 변수를 짚어 상세 풀이를 열게 만드는 2~3문장.
-3. inner_conflict(현재 명식·상황): 현재 질문 맥락에서 기질이 강점으로 작동하는 지점과 막히는 지점을 5~7문장으로 구체 서술.
-4. flow_and_warning(앞으로의 흐름): 대운·세운 및 현실 조건이 앞으로 어떻게 이동할지와 리스크를 5~7문장으로 서술.
-5. action_advice(현실적 대응): 실행 순서·보류 기준·금지 행동을 먼저 적고, 립서비스 1문장만 아주 적게 가미.
-6. today_fortune_fact(질문에 대한 핵심풀이): '오늘의 운세' 톤을 배제하고 질문에 대한 직접적 답변(결론, 성사 조건, 걸림돌)을 3~4문장으로 단정.
+1. mbti_estimate: 생년월일시 원국 기질 기준 근접 추정 MBTI 1개.
+2. mbti_rationale: 원국의 사고·판단·행동 결이 왜 해당 유형에 가깝게 읽히는지 1~2문장으로 설명.
+3. mbti_twist: 원국 흐름과 실제 대인 에너지(I/E)가 다를 수 있거나, 외부 압박이 걸릴 때만 계획형(J) 모드가 작동하는 반전 지점을 1~2문장으로 짚음.
+4. hook_text: 명식 소개 없이 질문("${question}")의 핵심 판세와 반전 변수를 짚어 상세 풀이를 열게 만드는 2~3문장.
+5. inner_conflict(현재 명식·상황): 현재 질문 맥락에서 기질이 강점으로 작동하는 지점과 막히는 지점을 5~7문장으로 구체 서술.
+6. flow_and_warning(앞으로의 흐름): 대운·세운 및 현실 조건이 앞으로 어떻게 이동할지와 리스크를 5~7문장으로 서술.
+7. action_advice(현실적 대응): 실행 순서·보류 기준·금지 행동을 먼저 적고, 립서비스 1문장만 아주 적게 가미.
+8. today_fortune_fact(질문에 대한 핵심풀이): '오늘의 운세' 톤을 배제하고 질문에 대한 직접적 답변(결론, 성사 조건, 걸림돌)을 3~4문장으로 단정.
 `.trim();
 
     const userPrompt = isSajuOnly
       ? `
-[풀이 유형]: 사주 기반 추정 성향 + 현재·미래 사주 흐름 + 질문에 대한 핵심풀이
+[풀이 유형]: 사주 기반 추정 성향(근거+반전) + 현재·미래 사주 흐름 + 질문에 대한 핵심풀이
 [사주 정보]: ${sajuText}
 [질문]: "${question}"
 
