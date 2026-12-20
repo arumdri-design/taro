@@ -7,17 +7,8 @@ export interface FortuneFullReading {
   today_fortune_fact?: string;
 }
 
-export interface SajuFortuneBreakdown {
-  career_and_business: string;
-  wealth_fortune: string;
-  love_and_marriage: string;
-  personality_strengths: string;
-  personality_cautions: string;
-}
-
 export interface FortuneApiResponse {
   hook_text: string;
-  saju_overview?: SajuFortuneBreakdown;
   full_reading: FortuneFullReading;
 }
 
@@ -158,44 +149,6 @@ const SAJU_JSON_SCHEMA = {
       type: 'object',
       additionalProperties: false,
       properties: {
-        saju_overview: {
-          type: 'object',
-          additionalProperties: false,
-          properties: {
-            career_and_business: {
-              type: 'string',
-              description:
-                '전체적인 직업운(사업운): 현재 상태와 앞으로의 대략적 기간 흐름을 주축으로 적고, 끝에 짧은 대응책 1문장을 붙인 3~4문장. 정확한 연·월·일 금지',
-            },
-            wealth_fortune: {
-              type: 'string',
-              description:
-                '재물운: 현재 자금 흐름과 앞으로의 축적·누수 변수를 주축으로 적고, 끝에 짧은 대응책 1문장을 붙인 3~4문장. 정확한 연·월·일 금지',
-            },
-            love_and_marriage: {
-              type: 'string',
-              description:
-                '연애운(결혼운): 현재 관계 온도·거리감과 앞으로의 인연·합의 흐름을 주축으로 적고, 끝에 짧은 대응책 1문장을 붙인 3~4문장. 정확한 연·월·일 금지',
-            },
-            personality_strengths: {
-              type: 'string',
-              description:
-                '성격 및 장점: 타고난 기질의 핵심과 현재·앞으로의 국면에서 강점으로 작동하는 지점을 2~3문장으로 서술',
-            },
-            personality_cautions: {
-              type: 'string',
-              description:
-                '조심해야 할 점: 현재·앞으로의 흐름에서 무너지기 쉬운 맹점과 짧은 대응책 1문장을 포함한 2~3문장',
-            },
-          },
-          required: [
-            'career_and_business',
-            'wealth_fortune',
-            'love_and_marriage',
-            'personality_strengths',
-            'personality_cautions',
-          ],
-        },
         hook_text: {
           type: 'string',
           description:
@@ -234,7 +187,7 @@ const SAJU_JSON_SCHEMA = {
           ],
         },
       },
-      required: ['saju_overview', 'hook_text', 'full_reading'],
+      required: ['hook_text', 'full_reading'],
     },
   },
 } as const;
@@ -263,7 +216,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     const { label: todayKst, year: currentYear } = getKoreaDateInfo();
-    const nextYear = currentYear + 1;
 
     const body = req.body ?? {};
     const type = body.type ?? body.mode ?? 'tarot';
@@ -360,13 +312,7 @@ ${sharedBanRule}
 ${sharedBanRule}
 
 [사주 작성 원칙]
-- MBTI 추정은 하지 않는다.
-- saju_overview의 각 항목은 현재와 앞으로의 대략적 흐름이 주가 되고, 끝에 짧은 대응책(1문장)만 붙인다:
-  1) career_and_business: 전체적인 직업운(사업운)
-  2) wealth_fortune: 재물운
-  3) love_and_marriage: 연애운(결혼운)
-  4) personality_strengths: 성격과 그로 인한 장점
-  5) personality_cautions: 조심해야 할 점(짧은 대응책 포함)
+- MBTI 추정이나 별도의 운세 항목(직업운·재물운·연애운·결혼운·성격 분류 카드) 나열은 하지 않는다.
 - hook_text: 명식 소개·인사·정확한 날짜 없이 질문("${question}")에 대한 현재 상태의 대략적 구도, 당사자가 놓인 힘의 균형, 겉으로 안 드러난 변수를 3~4문장으로 풀어라. 세부 판정과 대응책은 숨기고 이후 흐름이 궁금해지게 만든다.
 - inner_conflict(현재 명식·상황): 기질과 질문 상황이 맞물려 만든 현재의 실제 구조를 5~7문장으로 서술.
 - flow_and_warning(앞으로의 흐름): 대략적 기간을 기준으로 한 전개, 분기점, 리스크를 5~7문장으로 서술.
@@ -377,7 +323,7 @@ ${sharedBanRule}
     const userPrompt = isSajuOnly
       ? `
 [내부 기준 시점]: ${todayKst} (출력에 정확한 날짜 금지, 대략적 기간 사용)
-[풀이 유형]: 사주 종합 운세(직업·사업운, 재물운, 연애·결혼운, 성격 장·단점) + 현재·미래 흐름 및 대응책 + 질문 근본 풀이
+[풀이 유형]: 사주 명식 기반 질문 풀이 (현재·미래 흐름 및 대응책 + 질문 근본 풀이)
 [사주 정보]: ${sajuText}
 [질문]: "${question}"
 
@@ -436,21 +382,7 @@ JSON 스키마의 모든 필드를 빠짐없이 채워 작성하세요.
     const cleanText = (val: unknown) =>
       stripExactDates(sanitizePastYearLead(val ?? '', currentYear));
 
-    const ov = parsed.saju_overview;
-    const cleanedOverview: SajuFortuneBreakdown | undefined =
-      isSajuOnly && ov
-        ? {
-            career_and_business: cleanText(ov.career_and_business),
-            wealth_fortune: cleanText(ov.wealth_fortune),
-            love_and_marriage: cleanText(ov.love_and_marriage),
-            personality_strengths: cleanText(ov.personality_strengths),
-            personality_cautions: cleanText(ov.personality_cautions),
-          }
-        : undefined;
-
     const cleaned: FortuneApiResponse = {
-      ...parsed,
-      saju_overview: cleanedOverview,
       hook_text: cleanText(parsed.hook_text),
       full_reading: {
         inner_conflict: cleanText(parsed.full_reading.inner_conflict),
