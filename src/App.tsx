@@ -28,7 +28,6 @@ import {
   getTarotReading,
   getSajuReading,
   type DrawnCard,
-  type SajuFortuneBreakdown,
 } from '@/services/gemini';
 import type { SajuInput, SajuGender, SajuCalendar } from '@/data/sajuTypes';
 
@@ -44,7 +43,6 @@ interface FortuneFullReading {
 
 interface StructuredFortuneResult {
   hook_text: string;
-  saju_overview?: SajuFortuneBreakdown;
   full_reading: FortuneFullReading;
 }
 
@@ -271,10 +269,6 @@ function parseFortunePayload(
           : obj) as Record<string, unknown>;
 
     const fr = (nested.full_reading ?? {}) as Record<string, unknown>;
-    const ov =
-      nested.saju_overview && typeof nested.saju_overview === 'object'
-        ? (nested.saju_overview as Record<string, unknown>)
-        : undefined;
 
     const hookRaw =
       typeof nested.hook_text === 'string' && nested.hook_text.trim()
@@ -283,19 +277,8 @@ function parseFortunePayload(
 
     const rawFact = String(fr.today_fortune_fact ?? nested.today_fortune_fact ?? '');
 
-    const sajuOverview: SajuFortuneBreakdown | undefined = ov
-      ? {
-          career_and_business: clean(String(ov.career_and_business ?? '')),
-          wealth_fortune: clean(String(ov.wealth_fortune ?? '')),
-          love_and_marriage: clean(String(ov.love_and_marriage ?? '')),
-          personality_strengths: clean(String(ov.personality_strengths ?? '')),
-          personality_cautions: clean(String(ov.personality_cautions ?? '')),
-        }
-      : undefined;
-
     return {
       hook_text: hookRaw,
-      saju_overview: sajuOverview,
       full_reading: {
         inner_conflict: clean(String(fr.inner_conflict ?? nested.inner_conflict ?? '')),
         flow_and_warning: clean(String(fr.flow_and_warning ?? nested.flow_and_warning ?? '')),
@@ -319,7 +302,7 @@ function parseFortunePayload(
 function buildQuestionCoreFallback(questionText: string): string {
   const q = questionText.trim();
   if (!q) {
-    return '현재는 조건과 변수가 엇갈리며 방향을 가늠하는 단계에 머물러 있습니다. 앞으로 몇 개월간 기준을 어떻게 세우느냐에 따라 현실적 성과와 관계·재물의 무게중심이 분명하게 갈리게 됩니다.';
+    return '현재는 조건과 변수가 엇갈리며 방향을 가늠하는 단계에 머물러 있습니다. 앞으로 몇 개월간 기준을 어떻게 세우느냐에 따라 현실적 성과와 무게중심이 분명하게 갈리게 됩니다.';
   }
   return `"${q}"에 대해 지금은 겉으로 드러난 신호보다 실제 조건과 변수 차이가 크게 작용하는 현재 상태입니다. 앞으로 몇 개월의 선택이 누적되면서 상황이 정체에서 벗어나거나 재편되는 미래 상태로 이어질 가능성이 큽니다.`;
 }
@@ -613,18 +596,6 @@ export default function App() {
       .join('\n\n');
   }, [fortuneResult, currentYear]);
 
-  const sajuOverviewLines = useMemo(() => {
-    const ov = sajuResult?.saju_overview;
-    if (!ov) return [];
-    return [
-      ov.career_and_business ? ['직업운 · 사업운', ov.career_and_business] : null,
-      ov.wealth_fortune ? ['재물운', ov.wealth_fortune] : null,
-      ov.love_and_marriage ? ['연애운 · 결혼운', ov.love_and_marriage] : null,
-      ov.personality_strengths ? ['성격 · 장점', ov.personality_strengths] : null,
-      ov.personality_cautions ? ['조심해야 할 점', ov.personality_cautions] : null,
-    ].filter((item): item is [string, string] => Boolean(item));
-  }, [sajuResult]);
-
   const sajuFullReadingText = useMemo(() => {
     if (!sajuResult) return '';
     const inner = stripExactDates(
@@ -643,12 +614,7 @@ export default function App() {
       )
     );
 
-    const overviewText = sajuOverviewLines
-      .map(([label, val]) => `[${label}]\n${stripExactDates(val)}`)
-      .join('\n\n');
-
     return [
-      overviewText,
       inner ? `[현재 명식·상황 진단]\n${inner}` : '',
       flow ? `[앞으로의 흐름과 분기점]\n${flow}` : '',
       action ? `[현실적 대응]\n${action}` : '',
@@ -656,7 +622,7 @@ export default function App() {
     ]
       .filter(Boolean)
       .join('\n\n');
-  }, [sajuResult, sajuOverviewLines, currentYear]);
+  }, [sajuResult, currentYear]);
 
   const goHome = useCallback(() => {
     detailAd.cancelAd();
@@ -1853,22 +1819,6 @@ export default function App() {
                 </div>
               ) : (
                 <>
-                  {sajuOverviewLines.length > 0 && (
-                    <article className="rounded-2xl gold-border bg-night-900/90 backdrop-blur-sm p-4 space-y-2.5">
-                      {sajuOverviewLines.map(([label, text]) => (
-                        <div
-                          key={label}
-                          className="rounded-xl bg-night-950/65 border border-gold-500/20 p-3 space-y-1"
-                        >
-                          <p className="text-[11px] font-serif font-bold text-gold-400">{label}</p>
-                          <p className="text-xs sm:text-sm text-gold-100/95 font-serif leading-[1.75] whitespace-pre-wrap">
-                            {stripExactDates(text)}
-                          </p>
-                        </div>
-                      ))}
-                    </article>
-                  )}
-
                   <article className="rounded-2xl gold-border bg-night-900/70 backdrop-blur-sm p-4 sm:p-5 space-y-4">
                     <div>
                       <h3 className="text-xs font-serif font-bold text-gold-300 mb-1">
