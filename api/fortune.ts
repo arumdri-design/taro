@@ -24,13 +24,17 @@ const MBTI_VALUES = [
 
 function sanitizeCoreAnswerText(text: unknown): string {
   if (typeof text !== 'string') return '';
-  return text
-    .trim()
-    .replace(
-      /^(?:["'“‘\[]*\s*)?(?:[^\n:：]{1,40}에\s*대한\s*)?(?:질문(?:에\s*대한)?\s*)?(?:핵심\s*풀이|핵심풀이|오늘의\s*운세)\s*[:：]\s*/i,
-      ''
-    )
-    .trim();
+  let result = text.trim();
+  const prefixPattern =
+    /^(?:["'“‘\[]*\s*)?(?:[^\n:：,]{1,40}에\s*대한\s*)?(?:질문(?:에\s*대한)?\s*)?(?:핵심\s*풀이|핵심풀이|오늘의\s*운세|결론(?:은)?)\s*(?:[:：]|,|\s+[-–—])\s*/i;
+
+  for (let i = 0; i < 3; i++) {
+    const next = result.replace(prefixPattern, '').trim();
+    if (next === result) break;
+    result = next;
+  }
+
+  return result;
 }
 
 const TAROT_JSON_SCHEMA = {
@@ -69,7 +73,7 @@ const TAROT_JSON_SCHEMA = {
             today_fortune_fact: {
               type: 'string',
               description:
-                '질문에 대한 직접적 판정(성사·유지·전환 가능성, 결정적 변수, 결론)을 3~4문장으로 서술. "OO에 대한 질문에 대한 핵심풀이:" 같은 머리말·접두사 절대 금지',
+                '질문에 대한 직접적 판정(성사·유지·전환 가능성, 결정적 변수, 결론)을 3~4문장으로 서술. "OO에 대한 질문에 대한 결론은," 또는 "핵심풀이:" 같은 머리말·접두사 절대 금지',
             },
           },
           required: [
@@ -136,7 +140,7 @@ const SAJU_JSON_SCHEMA = {
             today_fortune_fact: {
               type: 'string',
               description:
-                '질문에 대한 직접적 답변(결론, 성사 조건, 걸림돌)을 3~4문장으로 단정. "OO에 대한 질문에 대한 핵심풀이:" 같은 머리말·접두사 절대 금지',
+                '질문에 대한 직접적 답변(결론, 성사 조건, 걸림돌)을 3~4문장으로 단정. "OO에 대한 질문에 대한 결론은," 또는 "핵심풀이:" 같은 머리말·접두사 절대 금지',
             },
           },
           required: [
@@ -251,7 +255,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 - 질문자가 가장 알고 싶은 건 '지금 상황이 어떤지'와 '앞으로 어떻게 흘러가는지'다. 해결책은 그 뒤에 짧고 구체적으로 붙인다.
 - "~할 수 있습니다", "노력하세요", "긍정적으로 생각하세요", "소통이 중요합니다", "응원합니다" 같은 빈말·교과서 조언은 금지한다.
 - 대처 방안(action_advice)에서는 현실적 선택·보류 조건·금지 행동을 먼저 적고, 립서비스나 위로는 전체 분량의 15~20% 이내(1문장)로만 아주 살짝 섞는다.
-- 질문에 대한 핵심풀이(today_fortune_fact)는 '오늘의 운세'처럼 쓰지 말고 질문에 대한 직접적 판정·조건·변수만 적는다. "OO에 대한 질문에 대한 핵심풀이:" 같은 접두사·머리말은 절대 붙이지 않는다.
+- 질문에 대한 핵심풀이(today_fortune_fact)는 '오늘의 운세'처럼 쓰지 말고 질문에 대한 직접적 판정·조건·변수만 적는다. "OO에 대한 질문에 대한 결론은," 또는 "핵심풀이:" 같은 접두사·머리말은 절대 붙이지 않는다.
 `.trim();
 
     const tarotSystemPrompt = `
