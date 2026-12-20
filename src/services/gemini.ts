@@ -25,6 +25,7 @@ export interface StructuredFortuneResponse {
   hook_text: string;
   mbti_estimate?: string;
   mbti_rationale?: string;
+  mbti_twist?: string;
   full_reading: FortuneFullReading;
 }
 
@@ -38,7 +39,8 @@ const READING_STYLE_DIRECTIVE = {
   hookRule:
     '질문의 현재 판세와 앞으로의 분기점·숨은 변수를 짚어 상세 풀이를 열게 만드는 2~3문장',
   lipServiceRule: '현실적 대응 뒤 립서비스·위로는 1문장 이내(전체 비중 20% 이하)로만 가미',
-  sajuScope: '사주 원국 기반 근접 추정 성향 + 현재·미래 흐름 + 질문에 대한 핵심풀이',
+  sajuScope:
+    '사주 원국 기반 근접 추정 성향 + 추정 근거 + 반전 포인트 + 현재·미래 흐름 + 질문에 대한 핵심풀이',
   todayFortuneFactScope: '질문에 대한 직접적 판정·성사 조건·변수 (오늘의 운세 금지)',
 } as const;
 
@@ -106,11 +108,16 @@ function normalizeStructuredFortune(raw: unknown): StructuredFortuneResponse | n
       typeof obj.mbti_rationale === 'string' && obj.mbti_rationale.trim()
         ? obj.mbti_rationale.trim()
         : undefined;
+    const mbtiTwist =
+      typeof obj.mbti_twist === 'string' && obj.mbti_twist.trim()
+        ? obj.mbti_twist.trim()
+        : undefined;
 
     return {
       hook_text: obj.hook_text.trim(),
       ...(mbtiEstimate ? { mbti_estimate: mbtiEstimate } : {}),
       ...(mbtiRationale ? { mbti_rationale: mbtiRationale } : {}),
+      ...(mbtiTwist ? { mbti_twist: mbtiTwist } : {}),
       full_reading: {
         inner_conflict: String(fr.inner_conflict ?? '').trim(),
         flow_and_warning: String(fr.flow_and_warning ?? '').trim(),
