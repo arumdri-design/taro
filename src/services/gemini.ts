@@ -96,7 +96,7 @@ function normalizeFortuneResponse(
     typeof nested.hook_text === 'string' && nested.hook_text.trim()
       ? nested.hook_text.trim()
       : fallbackQuestion
-        ? `"${fallbackQuestion}"의 현재 판세와 앞으로의 분기점을 짚어드립니다.`
+        ? `"${fallbackQuestion}"와 관련해 지금은 겉으로 보이는 조건보다 내부 변수와 힘의 균형이 먼저 움직이는 상태입니다. 앞으로 몇 개월 안에 어떤 분기점이 열릴지 확인해 보세요.`
         : '현재 판세와 앞으로의 분기점을 짚어드립니다.';
 
   const sajuOverview: SajuFortuneBreakdown | undefined = ov
@@ -210,7 +210,7 @@ export async function getTarotReading(
             `${i + 1}. ${c.card.nameKo} (${c.reversed ? '역방향' : '정방향'})`
         )
         .join(', ');
-      const systemPrompt = `당신은 '${params.reader.name}' 상담가입니다. JSON으로만 응답하세요.`;
+      const systemPrompt = `당신은 '${params.reader.name}' 상담가입니다. 정확한 날짜 대신 대략적 기간을 쓰고, 질문의 현재·미래 상태 중심으로 JSON으로만 응답하세요.`;
       const userPrompt = `질문: ${question}\n카드: ${cardSummary}\n사주: ${JSON.stringify(params.saju ?? {})}`;
       const directData = await callGeminiDirect(systemPrompt, userPrompt, apiKey);
       return normalizeFortuneResponse(directData, question);
@@ -254,7 +254,7 @@ export async function getSajuReading(
       const systemPrompt = [
         `당신은 '${reader.name}'(${reader.nameEn}) 사주 상담가입니다.`,
         reader.personality,
-        'MBTI는 제외하고, 정확한 날짜 대신 대략적 기간(몇 개월 단위 등)을 사용하세요. 직업·사업운, 재물운, 연애·결혼운, 성격(장점·주의점)을 현재·미래 흐름 위주 + 짧은 대응책으로 정리한 뒤 질문의 근본적인 현재·미래 상태 풀이를 출력하세요.',
+        'MBTI는 제외하고, 정확한 날짜 대신 대략적 기간(몇 개월 단위 등)을 사용하세요. hook_text는 질문의 현재 상태와 변수를 3~4문장으로 쓰고, 직업·사업운, 재물운, 연애·결혼운, 성격(장점·주의점)을 현재·미래 흐름 위주 + 짧은 대응책으로 정리한 뒤 질문의 근본적인 현재·미래 상태 풀이를 출력하세요.',
         '반드시 {"saju_overview":{"career_and_business":"...","wealth_fortune":"...","love_and_marriage":"...","personality_strengths":"...","personality_cautions":"..."},"hook_text":"...","full_reading":{"inner_conflict":"...","flow_and_warning":"...","action_advice":"...","today_fortune_fact":"..."}} 형태로만 응답하세요.',
       ].join('\n\n');
 
