@@ -137,6 +137,20 @@ function sanitizePastYearLead(text: unknown, currentYear = getCurrentKoreaYear()
     .trim();
 }
 
+function stripExactDates(text: unknown): string {
+  if (typeof text !== 'string') return '';
+  return text
+    .replace(
+      /(?:오늘\s*기준(?:으로)?\s*)?\d{4}년\s*\d{1,2}월\s*\d{1,2}일(?:\s*\([월화수목금토일]\))?/g,
+      '현재 시점'
+    )
+    .replace(/\b\d{1,2}월\s*\d{1,2}일(?:\s*\([월화수목금토일]\))?/g, '해당 시기')
+    .replace(/\b\d{4}년\s*\d{1,2}월/g, '해당 시기')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 function detectStandaloneAppEnvironment(): boolean {
   if (typeof window === 'undefined') return false;
   const nav = window.navigator as Navigator & { standalone?: boolean };
@@ -197,12 +211,21 @@ function getCardBriefInfo(card: TarotCard | undefined, reversed: boolean) {
   return { keywords, meaning };
 }
 
-function parseFortunePayload(raw: unknown, questionText = ''): StructuredFortuneResult {
+function parseFortunePayload(
+  raw: unknown,
+  questionText = '',
+  isSaju = false
+): StructuredFortuneResult {
   const currentYear = getCurrentKoreaYear();
   const q = questionText.trim();
   const fallbackHook = q
     ? `"${q}"에서 지금 먼저 봐야 할 건 현재 판세와 앞으로의 분기점입니다. 상세 풀이에서 숨은 변수와 실제 귀결을 확인하세요.`
     : '현재 판세와 앞으로의 분기점이 맞물려 있습니다. 상세 풀이에서 결정적 변수를 확인하세요.';
+
+  const clean = (val: string) =>
+    isSaju
+      ? stripExactDates(sanitizePastYearLead(val, currentYear))
+      : sanitizePastYearLead(val, currentYear);
 
   if (typeof raw === 'string') {
     const cleaned = raw
@@ -211,9 +234,9 @@ function parseFortunePayload(raw: unknown, questionText = ''): StructuredFortune
       .replace(/\s*```$/i, '')
       .trim();
     try {
-      return parseFortunePayload(JSON.parse(cleaned), q);
+      return parseFortunePayload(JSON.parse(cleaned), q, isSaju);
     } catch {
-      const safeText = sanitizePastYearLead(cleaned, currentYear);
+      const safeText = clean(cleaned);
       return {
         hook_text: fallbackHook,
         full_reading: {
@@ -243,30 +266,18 @@ function parseFortunePayload(raw: unknown, questionText = ''): StructuredFortune
 
     const hookRaw =
       typeof nested.hook_text === 'string' && nested.hook_text.trim()
-        ? sanitizePastYearLead(nested.hook_text.trim(), currentYear)
+        ? clean(nested.hook_text.trim())
         : fallbackHook;
 
     const rawFact = String(fr.today_fortune_fact ?? nested.today_fortune_fact ?? '');
 
     const sajuOverview: SajuFortuneBreakdown | undefined = ov
       ? {
-          career_and_business: sanitizePastYearLead(
-            String(ov.career_and_business ?? ''),
-            currentYear
-          ),
-          wealth_fortune: sanitizePastYearLead(String(ov.wealth_fortune ?? ''), currentYear),
-          love_and_marriage: sanitizePastYearLead(
-            String(ov.love_and_marriage ?? ''),
-            currentYear
-          ),
-          personality_strengths: sanitizePastYearLead(
-            String(ov.personality_strengths ?? ''),
-            currentYear
-          ),
-          personality_cautions: sanitizePastYearLead(
-            String(ov.personality_cautions ?? ''),
-            currentYear
-          ),
+          career_and_business: clean(String(ov.career_and_business ?? '')),
+          wealth_fortune: clean(String(ov.wealth_fortune ?? '')),
+          love_and_marriage: clean(String(ov.love_and_marriage ?? '')),
+          personality_strengths: clean(String(ov.personality_strengths ?? '')),
+          personality_cautions: clean(String(ov.personality_cautions ?? '')),
         }
       : undefined;
 
@@ -274,22 +285,10 @@ function parseFortunePayload(raw: unknown, questionText = ''): StructuredFortune
       hook_text: hookRaw,
       saju_overview: sajuOverview,
       full_reading: {
-        inner_conflict: sanitizePastYearLead(
-          String(fr.inner_conflict ?? nested.inner_conflict ?? ''),
-          currentYear
-        ),
-        flow_and_warning: sanitizePastYearLead(
-          String(fr.flow_and_warning ?? nested.flow_and_warning ?? ''),
-          currentYear
-        ),
-        action_advice: sanitizePastYearLead(
-          String(fr.action_advice ?? nested.action_advice ?? ''),
-          currentYear
-        ),
-        today_fortune_fact: sanitizePastYearLead(
-          sanitizeCoreAnswerText(rawFact),
-          currentYear
-        ),
+        inner_conflict: clean(String(fr.inner_conflict ?? nested.inner_conflict ?? '')),
+        flow_and_warning: clean(String(fr.flow_and_warning ?? nested.flow_and_warning ?? '')),
+        action_advice: clean(String(fr.action_advice ?? nested.action_advice ?? '')),
+        today_fortune_fact: clean(sanitizeCoreAnswerText(rawFact)),
       },
     };
   }
@@ -308,9 +307,9 @@ function parseFortunePayload(raw: unknown, questionText = ''): StructuredFortune
 function buildQuestionCoreFallback(questionText: string): string {
   const q = questionText.trim();
   if (!q) {
-    return '현재 국면에서 성립 조건과 걸림돌을 먼저 가려내는 것이 핵심입니다.';
+    return '현재 국면에서 성립 조건과 걸림돌이 맞물려 있으며, 앞으로 몇 개월간의 대응 기준에 따라 흐름이 갈립니다.';
   }
-  return `지금은 "${q}"의 성립 조건과 막히는 변수를 먼저 분리해 보고, 유리한 타이밍이 열릴 때까지 무리한 확장을 피하는 것이 핵심입니다.`;
+  return `지금은 "${q}"의 근본 조건과 막히는 변수를 먼저 분리해 보고, 유리한 타이밍이 열릴 때까지 무리한 확장을 피하는 것이 핵심입니다.`;
 }
 
 function loadSavedSession(): Partial<PersistedSessionState> | null {
@@ -385,7 +384,7 @@ export default function App() {
 
   const [fortuneResult, setFortuneResult] = useState<StructuredFortuneResult | null>(
     savedSession?.fortuneResult
-      ? parseFortunePayload(savedSession.fortuneResult, savedSession.question ?? '')
+      ? parseFortunePayload(savedSession.fortuneResult, savedSession.question ?? '', false)
       : null
   );
   const [isFullReadingOpen, setIsFullReadingOpen] = useState<boolean>(
@@ -394,7 +393,7 @@ export default function App() {
 
   const [sajuResult, setSajuResult] = useState<StructuredFortuneResult | null>(
     savedSession?.sajuResult
-      ? parseFortunePayload(savedSession.sajuResult, savedSession.question ?? '')
+      ? parseFortunePayload(savedSession.sajuResult, savedSession.question ?? '', true)
       : null
   );
   const [sajuQuestion, setSajuQuestion] = useState<string>(savedSession?.sajuQuestion ?? '');
@@ -608,23 +607,28 @@ export default function App() {
 
   const sajuFullReadingText = useMemo(() => {
     if (!sajuResult) return '';
-    const inner = sanitizePastYearLead(sajuResult.full_reading.inner_conflict, currentYear);
-    const flow = sanitizePastYearLead(sajuResult.full_reading.flow_and_warning, currentYear);
-    const action = sanitizePastYearLead(sajuResult.full_reading.action_advice, currentYear);
-    const cleanFact = sanitizePastYearLead(
-      sanitizeCoreAnswerText(sajuResult.full_reading.today_fortune_fact),
-      currentYear
+    const inner = stripExactDates(
+      sanitizePastYearLead(sajuResult.full_reading.inner_conflict, currentYear)
+    );
+    const flow = stripExactDates(
+      sanitizePastYearLead(sajuResult.full_reading.flow_and_warning, currentYear)
+    );
+    const action = stripExactDates(
+      sanitizePastYearLead(sajuResult.full_reading.action_advice, currentYear)
+    );
+    const cleanFact = stripExactDates(
+      sanitizePastYearLead(
+        sanitizeCoreAnswerText(sajuResult.full_reading.today_fortune_fact),
+        currentYear
+      )
     );
 
     const overviewText = sajuOverviewLines
-      .map(([label, val]) => `[${label}]\n${val}`)
+      .map(([label, val]) => `[${label}]\n${stripExactDates(val)}`)
       .join('\n\n');
 
     return [
       overviewText,
-      sajuResult.hook_text
-        ? `[사주 본원 핵심]\n${sanitizePastYearLead(sajuResult.hook_text, currentYear)}`
-        : '',
       inner ? `[현재 명식·상황 진단]\n${inner}` : '',
       flow ? `[앞으로의 흐름과 분기점]\n${flow}` : '',
       action ? `[현실적 대응]\n${action}` : '',
@@ -756,7 +760,7 @@ export default function App() {
           apiKey
         );
 
-        setFortuneResult(parseFortunePayload(responseData, question));
+        setFortuneResult(parseFortunePayload(responseData, question, false));
         setStage('result');
       } catch (err) {
         autoSubmittedPickRef.current = false;
@@ -874,10 +878,12 @@ export default function App() {
         apiKey
       );
 
-      const parsed = parseFortunePayload(responseData, trimmedQuestion);
-      const apiFact = sanitizePastYearLead(
-        sanitizeCoreAnswerText(parsed.full_reading.today_fortune_fact),
-        currentYear
+      const parsed = parseFortunePayload(responseData, trimmedQuestion, true);
+      const apiFact = stripExactDates(
+        sanitizePastYearLead(
+          sanitizeCoreAnswerText(parsed.full_reading.today_fortune_fact),
+          currentYear
+        )
       );
 
       setSajuResult({
@@ -915,14 +921,9 @@ export default function App() {
     const shareBody = isSajuStage
       ? isSajuFullReadingOpen
         ? sajuFullReadingText
-        : [
-            sajuOverviewLines.map(([label, val]) => `[${label}]\n${val}`).join('\n\n'),
-            sajuResult?.hook_text
-              ? `[사주 본원 핵심]\n${sanitizePastYearLead(sajuResult.hook_text, currentYear)}`
-              : '',
-          ]
-            .filter(Boolean)
-            .join('\n\n')
+        : stripExactDates(
+            sanitizePastYearLead(sajuResult?.hook_text ?? '', currentYear)
+          )
       : isFullReadingOpen
         ? `${sanitizePastYearLead(fortuneResult?.hook_text ?? '', currentYear)}\n\n${fullReadingText}`.trim()
         : sanitizePastYearLead(fortuneResult?.hook_text ?? '', currentYear);
@@ -973,9 +974,11 @@ export default function App() {
     sanitizeCoreAnswerText(fortuneResult?.full_reading.today_fortune_fact),
     currentYear
   );
-  const sajuCoreFact = sanitizePastYearLead(
-    sanitizeCoreAnswerText(sajuResult?.full_reading.today_fortune_fact),
-    currentYear
+  const sajuCoreFact = stripExactDates(
+    sanitizePastYearLead(
+      sanitizeCoreAnswerText(sajuResult?.full_reading.today_fortune_fact),
+      currentYear
+    )
   );
 
   return (
@@ -1788,27 +1791,11 @@ export default function App() {
                 </p>
               </div>
 
-              {sajuOverviewLines.length > 0 && (
-                <article className="rounded-2xl gold-border bg-night-900/90 backdrop-blur-sm p-4 space-y-2.5">
-                  {sajuOverviewLines.map(([label, text]) => (
-                    <div
-                      key={label}
-                      className="rounded-xl bg-night-950/65 border border-gold-500/20 p-3 space-y-1"
-                    >
-                      <p className="text-[11px] font-serif font-bold text-gold-400">{label}</p>
-                      <p className="text-xs sm:text-sm text-gold-100/95 font-serif leading-[1.75] whitespace-pre-wrap">
-                        {text}
-                      </p>
-                    </div>
-                  ))}
-                </article>
-              )}
-
               {sajuResult.hook_text && (
                 <article className="rounded-2xl gold-border bg-night-900/85 backdrop-blur-sm p-4">
                   <p className="text-[11px] font-serif text-gold-400 mb-1">사주 본원 핵심</p>
                   <p className="text-sm text-gold-100 font-serif font-bold leading-relaxed">
-                    {sanitizePastYearLead(sajuResult.hook_text, currentYear)}
+                    {stripExactDates(sanitizePastYearLead(sajuResult.hook_text, currentYear))}
                   </p>
                 </article>
               )}
@@ -1816,7 +1803,7 @@ export default function App() {
               {!isSajuFullReadingOpen ? (
                 <div className="rounded-2xl gold-border bg-night-900/70 backdrop-blur-sm p-4 text-center space-y-3">
                   <p className="text-xs sm:text-sm text-gold-100 font-serif leading-relaxed whitespace-pre-line">
-                    {'상세 풀이를 진행하는 동안\n광고가 노출됩니다\n상세 풀이를 확인하시겠습니까?'}
+                    {'직업·재물·연애운과 성격 장단점,\n현재·미래 흐름 및 질문 풀이는 상세 풀이에 담겨 있습니다.\n광고가 노출된 뒤 확인하시겠습니까?'}
                   </p>
                   {!sajuDetailAd.isAdPlaying ? (
                     <button
@@ -1834,13 +1821,31 @@ export default function App() {
                 </div>
               ) : (
                 <>
+                  {sajuOverviewLines.length > 0 && (
+                    <article className="rounded-2xl gold-border bg-night-900/90 backdrop-blur-sm p-4 space-y-2.5">
+                      {sajuOverviewLines.map(([label, text]) => (
+                        <div
+                          key={label}
+                          className="rounded-xl bg-night-950/65 border border-gold-500/20 p-3 space-y-1"
+                        >
+                          <p className="text-[11px] font-serif font-bold text-gold-400">{label}</p>
+                          <p className="text-xs sm:text-sm text-gold-100/95 font-serif leading-[1.75] whitespace-pre-wrap">
+                            {stripExactDates(text)}
+                          </p>
+                        </div>
+                      ))}
+                    </article>
+                  )}
+
                   <article className="rounded-2xl gold-border bg-night-900/70 backdrop-blur-sm p-4 sm:p-5 space-y-4">
                     <div>
                       <h3 className="text-xs font-serif font-bold text-gold-300 mb-1">
                         현재 명식·상황 진단
                       </h3>
                       <p className="text-xs sm:text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
-                        {sanitizePastYearLead(sajuResult.full_reading.inner_conflict, currentYear)}
+                        {stripExactDates(
+                          sanitizePastYearLead(sajuResult.full_reading.inner_conflict, currentYear)
+                        )}
                       </p>
                     </div>
 
@@ -1849,7 +1854,9 @@ export default function App() {
                         앞으로의 흐름과 분기점
                       </h3>
                       <p className="text-xs sm:text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
-                        {sanitizePastYearLead(sajuResult.full_reading.flow_and_warning, currentYear)}
+                        {stripExactDates(
+                          sanitizePastYearLead(sajuResult.full_reading.flow_and_warning, currentYear)
+                        )}
                       </p>
                     </div>
 
@@ -1858,7 +1865,9 @@ export default function App() {
                         현실적 대응
                       </h3>
                       <p className="text-xs sm:text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
-                        {sanitizePastYearLead(sajuResult.full_reading.action_advice, currentYear)}
+                        {stripExactDates(
+                          sanitizePastYearLead(sajuResult.full_reading.action_advice, currentYear)
+                        )}
                       </p>
                     </div>
 
