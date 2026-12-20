@@ -96,7 +96,7 @@ function normalizeFortuneResponse(
     typeof nested.hook_text === 'string' && nested.hook_text.trim()
       ? nested.hook_text.trim()
       : fallbackQuestion
-        ? `"${fallbackQuestion}"에 대한 핵심 흐름과 분기점을 짚어드립니다.`
+        ? `"${fallbackQuestion}"의 현재 판세와 앞으로의 분기점을 짚어드립니다.`
         : '현재 판세와 앞으로의 분기점을 짚어드립니다.';
 
   const sajuOverview: SajuFortuneBreakdown | undefined = ov
@@ -254,7 +254,7 @@ export async function getSajuReading(
       const systemPrompt = [
         `당신은 '${reader.name}'(${reader.nameEn}) 사주 상담가입니다.`,
         reader.personality,
-        'MBTI는 제외하고 사주 원국 기반 직업·사업운, 재물운, 연애·결혼운, 성격(장점·주의점)을 현재·미래 흐름 위주 + 짧은 대응책으로 정리한 뒤 질문 핵심풀이를 출력하세요.',
+        'MBTI는 제외하고, 정확한 날짜 대신 대략적 기간(몇 개월 단위 등)을 사용하세요. 직업·사업운, 재물운, 연애·결혼운, 성격(장점·주의점)을 현재·미래 흐름 위주 + 짧은 대응책으로 정리한 뒤 질문의 근본적인 현재·미래 상태 풀이를 출력하세요.',
         '반드시 {"saju_overview":{"career_and_business":"...","wealth_fortune":"...","love_and_marriage":"...","personality_strengths":"...","personality_cautions":"..."},"hook_text":"...","full_reading":{"inner_conflict":"...","flow_and_warning":"...","action_advice":"...","today_fortune_fact":"..."}} 형태로만 응답하세요.',
       ].join('\n\n');
 
