@@ -498,7 +498,7 @@ export default function App() {
     return [
       inner_conflict ? `[현재 상황과 기질·카드 충돌]\n${inner_conflict}` : '',
       flow_and_warning ? `[앞으로의 전개와 현실 경고]\n${flow_and_warning}` : '',
-      action_advice ? `[현실적 대응 (짧은 위로 포함)]\n${action_advice}` : '',
+      action_advice ? `[현실적 대응]\n${action_advice}` : '',
       today_fortune_fact ? `[질문에 대한 핵심풀이]\n${today_fortune_fact}` : '',
     ]
       .filter(Boolean)
@@ -516,7 +516,7 @@ export default function App() {
       sajuResult.hook_text ? `[사주 본원 핵심]\n${sajuResult.hook_text}` : '',
       inner_conflict ? `[현재 명식·상황 진단]\n${inner_conflict}` : '',
       flow_and_warning ? `[앞으로의 흐름과 분기점]\n${flow_and_warning}` : '',
-      action_advice ? `[현실적 대응 (짧은 위로 포함)]\n${action_advice}` : '',
+      action_advice ? `[현실적 대응]\n${action_advice}` : '',
       today_fortune_fact ? `[질문에 대한 핵심풀이]\n${today_fortune_fact}` : '',
     ]
       .filter(Boolean)
@@ -698,6 +698,12 @@ export default function App() {
   };
 
   const startSajuReading = useCallback(async () => {
+    const trimmedQuestion = question.trim();
+    if (!trimmedQuestion) {
+      setError('오늘의 고민을 입력해 주세요.');
+      return;
+    }
+
     const saju = buildSajuPayload();
     if (!saju) {
       setError('사주 풀이를 위해 생년월일(연·월·일)을 입력해 주세요.');
@@ -732,7 +738,6 @@ export default function App() {
     setStage('loading');
 
     try {
-      const trimmedQuestion = question.trim();
       const responseData = await (getSajuReading as unknown as (
         input: SajuInput & {
           readingMode: 'fundamental_saju_with_today_fact';
@@ -744,7 +749,7 @@ export default function App() {
         {
           ...saju,
           readingMode: 'fundamental_saju_with_today_fact',
-          todayQuestion: trimmedQuestion || undefined,
+          todayQuestion: trimmedQuestion,
         },
         reader,
         apiKey
@@ -827,6 +832,7 @@ export default function App() {
   const lunaReader = readers[0];
   const kaiReader = readers[1] ?? readers[0];
   const isQuestionStage = stage === 'question';
+  const hasQuestion = Boolean(question.trim());
 
   return (
     <div
@@ -1255,7 +1261,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={beginShuffle}
-                    disabled={!question.trim()}
+                    disabled={!hasQuestion}
                     className="w-full flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs sm:text-sm font-bold bg-gradient-to-r from-gold-500 to-gold-400 text-night-950 shadow-lg shadow-gold-500/20 disabled:opacity-40 disabled:shadow-none hover:brightness-110 transition-all active:scale-[0.98]"
                   >
                     <Sparkles className="w-4 h-4 shrink-0" />
@@ -1265,7 +1271,8 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => void startSajuReading()}
-                    className="w-full flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs sm:text-sm font-bold border border-gold-400/70 bg-night-800 text-gold-200 shadow-lg hover:bg-gold-500/15 transition-all active:scale-[0.98]"
+                    disabled={!hasQuestion}
+                    className="w-full flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs sm:text-sm font-bold border border-gold-400/70 bg-night-800 text-gold-200 shadow-lg disabled:opacity-40 hover:bg-gold-500/15 transition-all active:scale-[0.98]"
                   >
                     <CalendarIcon className="w-4 h-4 text-gold-400 shrink-0" />
                     사주풀이
@@ -1583,7 +1590,7 @@ export default function App() {
 
                       <div>
                         <h3 className="text-xs font-serif font-bold text-gold-300 mb-1">
-                          현실적 대응 (짧은 위로 포함)
+                          현실적 대응
                         </h3>
                         <p className="text-xs sm:text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
                           {fortuneResult.full_reading.action_advice}
@@ -1676,11 +1683,11 @@ export default function App() {
 
                 <div className="rounded-xl bg-mystic-500/10 border border-gold-400/30 p-3">
                   <p className="text-[10.5px] font-serif font-bold text-gold-200 mb-1">
-                    반전 포인트 (체감과 달라질 수 있는 지점)
+                    반전 포인트
                   </p>
                   <p className="text-xs sm:text-sm text-mystic-200 font-serif leading-relaxed">
                     {sajuResult.mbti_twist ||
-                      '원국 흐름과 실제 대인 배터리(I/E)는 다를 수 있으며, 압박 구간에서만 계획형(J) 모드가 강하게 작동할 수 있습니다.'}
+                      '원국 흐름과 실제 대인 에너지(I/E)는 다를 수 있으며, 압박 구간에서만 계획형(J) 모드가 강하게 작동할 수 있습니다.'}
                   </p>
                 </div>
               </article>
@@ -1736,7 +1743,7 @@ export default function App() {
 
                     <div>
                       <h3 className="text-xs font-serif font-bold text-gold-300 mb-1">
-                        현실적 대응 (짧은 위로 포함)
+                        현실적 대응
                       </h3>
                       <p className="text-xs sm:text-sm text-white/95 leading-[1.8] font-serif whitespace-pre-wrap">
                         {sajuResult.full_reading.action_advice}
